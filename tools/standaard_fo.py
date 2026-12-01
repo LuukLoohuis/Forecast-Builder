@@ -678,13 +678,47 @@ def maak_opbrengsten(ws):
                                    'de regels van groep 2 tellen niet","groep 2 hieronder")' % (DAEB_KOP - 2), FN)
     kopregels(ws, DAEB_KOP - 1, DAEB_KOP, act='actuals')
     zet(ws, 'B%d' % DAEB_KOP, 'Opbrengsten DAEB', FB, KOP)
+    for c_, t_ in (('C', '%'), ('D', 'kwartaal'), ('E', 'bedrag (% × totaal)')):
+        zet(ws, '%s%d' % (c_, DAEB_KOP), t_, FB, KOPLICHT)
+    # per fee-regel: % (C) en kwartaal (D: '2027 Q3', 'Q3 2027' of 'actuals') -> bedrag = % x totaal van de fee-component
+    # (E, op naam: de regel begint met de naam van de component, anders groep 1 = component 1) in dat kwartaal. De
+    # kwartaalcellen hebben die formule als standaard; zelf een bedrag typen mag (dan % en kwartaal leeg laten)
+    NUM0 = '#,##0;-#,##0;;'
+    c1, c2 = DAEB_KOP - 3, DAEB_KOP - 2
+    eerste = lambda ref: 'LEFT(TRIM(%s&"")&" ",FIND(" ",TRIM(%s&"")&" ")-1)' % (ref, ref)
+    begint = lambda ref, r: 'AND(TRIM(%s&"")<>"",LOWER(LEFT(TRIM($B%d&""),LEN(%s)))=LOWER(%s))' % (ref, r, eerste(ref), eerste(ref))
     for r in list(range(DAEB_KOP + 1, DAEB_KOP + 9)) + list(range(DAEB_KOP + 10, DAEB_KOP + 18)):
-        for c in ['B', 'C', 'D'] + COLS:
-            zet(ws, '%s%d' % (c, r), None, F, GEEL, NUM if c not in ('B', 'C') else ('0%' if c == 'C' else None))
+        g = 0 if r < DAEB_KOP + 9 else 1
+        zet(ws, 'B%d' % r, None, F, GEEL)
+        zet(ws, 'C%d' % r, None, F, GEEL, '0%')
+        zet(ws, 'D%d' % r, None, F, GEEL)
+        comp = 'IF(%s,1,IF(%s,2,%d))' % (begint('$C$%d' % c1, r), begint('$C$%d' % c2, r), g + 1)
+        tot = 'IF(%s=1,N($E$%d),N($E$%d))' % (comp, c1, c2)
+        zet(ws, 'E%d' % r, '=IF(AND(ISNUMBER($C{r}),N($C{r})>0,N($C{r})<=1,TRIM($D{r}&"")<>""),ROUND($C{r}*{t},2),0)'
+            .format(r=r, t=tot), F, None, NUM0)
+        t = 'UPPER(SUBSTITUTE(SUBSTITUTE(TRIM($D%d&"")," ",""),"-",""))' % r
+        zet(ws, 'F%d' % r, ('=IF(TRIM($D{r}&"")="","",IF({t}="ACTUALS",0,IFERROR(IF(LEFT({t},1)="Q",IF(AND(LEN({t})=6,VALUE(MID({t},2,1))>=1,'
+                            'VALUE(MID({t},2,1))<=4),VALUE(MID({t},3,4))*4+VALUE(MID({t},2,1)),-1),IF(AND(LEN({t})=6,MID({t},5,1)="Q",'
+                            'VALUE(MID({t},6,1))>=1,VALUE(MID({t},6,1))<=4),VALUE(LEFT({t},4))*4+VALUE(MID({t},6,1)),-1)),-1)))').format(r=r, t=t),
+            FN, None, ';;;')
+        for j, c in enumerate(COLS):
+            if j == 0:          # actuals (of een kwartaal vóór de eerste kolom)
+                f = '=IF(AND(N($E{r})<>0,$F{r}<>"",N($F{r})>=0,N($F{r})<{jr}*4+1),$E{r},0)'.format(r=r, jr=JAAR)
+            else:
+                f = '=IF(AND(N($E{r})<>0,N($F{r})={jr}*4+{j}),$E{r},0)'.format(r=r, jr=JAAR, j=j)
+            zet(ws, '%s%d' % (c, r), f, F, GEEL, NUM0)
         zet(ws, '%s%d' % (CHK, r), '=SUM(%s%d:%s%d)' % (COLS[0], r, COLS[-1], r), F, None, NUM)
-        # regel zonder naam met een bedrag: telt wel in het totaal, maar niet in de termijnen (Dashboard / dia)
-        zet(ws, '%s%d' % (STAT, r), '=IF(AND(TRIM(B%d&"")="",N(%s%d)<>0),"FOUT: geef deze DAEB-regel een naam (anders niet in de termijnen)","")'
-            % (r, CHK, r), FB)
+        # meldingen: regel zonder naam met een bedrag (telt niet in de termijnen), % zonder kwartaal, kwartaal niet herkend,
+        # component zonder totaal, kwartaal na de laatste kolom, bedragen anders dan % x totaal
+        pct = 'AND(ISNUMBER($C{r}),N($C{r})>0)'.format(r=r)
+        zet(ws, '%s%d' % (STAT, r), ('=IF(AND(TRIM($B{r}&"")="",N({chk}{r})<>0),"FOUT: geef deze DAEB-regel een naam (anders niet in de termijnen)",'
+                                     'IF(AND(ISNUMBER($C{r}),N($C{r})>1),"LET OP: vul een % in (bv. 30%)",'
+                                     'IF(AND({pct},TRIM($D{r}&"")="",N({chk}{r})=0),"LET OP: vul het kwartaal in (bv. 2027 Q3 of actuals)",'
+                                     'IF(AND(TRIM($D{r}&"")<>"",N($F{r})<0),"FOUT: kwartaal niet herkend (typ bv. 2027 Q3 of actuals)",'
+                                     'IF(AND({pct},TRIM($D{r}&"")<>"",N($E{r})=0),"LET OP: vul het totaal van de fee-component in (kolom E)",'
+                                     'IF(AND(N($E{r})<>0,N($F{r})>{jr}*4+{nq}),"FOUT: kwartaal valt na de laatste kolom",'
+                                     'IF(AND(N($E{r})<>0,ABS(N({chk}{r})-N($E{r}))>=1),"LET OP: bedragen in de kwartalen wijken af van % × totaal",'
+                                     '"")))))))').format(r=r, chk=CHK, pct=pct, jr=JAAR, nq=NQ), FB)
     zet(ws, 'B%d' % DAEB_TOT, 'Totaal opbrengsten DAEB', FB)
     # per groep (= fee-component 1 en 2): handmatig de regels, of gelijk verdeeld (totaal E) van start bouw t/m oplevering
     for j, c in enumerate(COLS + [CHK]):

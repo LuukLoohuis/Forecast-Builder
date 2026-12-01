@@ -110,7 +110,8 @@ ALGEMEEN = [
                                'een % van de andere kosten (kolom AY, leeg = PEW van de post / PEW van de andere posten, zoals in '
                                'het oude FO); loopt mee als de andere kosten schuiven. Oud FO inlezen kiest dit zelf.'),
         ('100% DAEB', 'Start D6 = 100% DAEB: alleen de fees van de corporatie (CF - opbrengsten, blok Opbrengsten DAEB: '
-                      'per fee naam, totaal en handmatig of gelijk verdeeld van start bouw t/m oplevering), de kosten, PEW en '
+                      'per fee naam, totaal en handmatig of gelijk verdeeld van start bouw t/m oplevering; per fee-regel % en kwartaal '
+                      '(bv. 2027 Q3 of actuals) = % x totaal van de component in dat kwartaal), de kosten, PEW en '
                       'cashflow. Aansluiting opbrengsten en Prijslijst dump verborgen, controles daarvoor n.v.t.; PowerPoint zonder de dia\'s '
                       'over verkoop, transport en scenario\'s. De cashflow volgt de fees zoals ingevuld in het DAEB-blok (niet de PEW uit '
                       'SAP); een fee-component zonder totaal telt de som van zijn regels. Oud FO inlezen kiest dit zelf als de aanneemsom in het PEW 0 is: '

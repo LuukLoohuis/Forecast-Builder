@@ -490,6 +490,43 @@ def t_termijnen_schema(lo):
         d.close(True)
 
 
+def t_daeb_pct(lo):
+    """DAEB-blok: per fee-regel % en kwartaal -> bedrag = % x totaal van de fee-component (op naam) in dat kwartaal;
+    meldingen bij een onbekend of ontbrekend kwartaal"""
+    kopie = os.path.join(lo.tmp, 'daeb_pct.xlsm')
+    controleer.testkopie(SJABLOON, kopie)
+    d = lo.open(kopie)
+    try:
+        o = d.Sheets.getByName('CF - opbrengsten')
+        c1, c2 = S.DAEB_KOP - 3, S.DAEB_KOP - 2
+        for r, naam, tot in ((c1, 'AK', 1000000), (c2, 'Bijkomende', 2000000)):
+            o.getCellRangeByName('C%d' % r).setString(naam)
+            o.getCellRangeByName('E%d' % r).setValue(tot)
+        regels = [(1, 'AK fee na akkoord SO', 0.3, 'actuals'), (2, 'AK fee na akkoord DO', 0.7, '2027 Q3'),
+                  (6, 'Bijkomende kosten TKO', 0.4, 'Q4 2027'), (10, 'Bijkomende kosten start bouw', 0.6, '2028-Q1'),
+                  (11, 'Bijkomende kosten fout', 0.1, 'Q5 2027'), (12, 'Bijkomende rest', 0.2, '')]
+        for i, lab, pc, q in regels:
+            r = S.DAEB_KOP + i
+            o.getCellRangeByName('B%d' % r).setString(lab)
+            o.getCellRangeByName('C%d' % r).setValue(pc)
+            if q:
+                o.getCellRangeByName('D%d' % r).setString(q)
+        d.calculateAll()
+        jaar = int(waarde(o, 'D3'))
+        kol = lambda idx: S.COLS[idx - jaar * 4]
+        verwacht = [(1, 'G', 300000), (2, kol(2027 * 4 + 3), 700000), (6, kol(2027 * 4 + 4), 800000), (10, kol(2028 * 4 + 1), 1200000)]
+        goed = all(abs(waarde(o, '%s%d' % (c, S.DAEB_KOP + i)) - v) < 0.01 and abs(waarde(o, '%s%d' % (S.CHK, S.DAEB_KOP + i)) - v) < 0.01
+                   for i, c, v in verwacht)
+        tot = waarde(o, '%s%d' % (S.CHK, S.DAEB_TOT))
+        ok('DAEB-blok: % en kwartaal per fee-regel -> % x totaal van de component (op naam) in dat kwartaal',
+           goed and abs(tot - 3000000) < 0.01, 'totaal %.0f · %s' % (tot, [(i, waarde(o, '%s%d' % (S.CHK, S.DAEB_KOP + i))) for i, _, _ in verwacht]))
+        m11, m12 = tekst(o, '%s%d' % (S.STAT, S.DAEB_KOP + 11)), tekst(o, '%s%d' % (S.STAT, S.DAEB_KOP + 12))
+        ok('DAEB-blok: melding bij een onbekend kwartaal (FOUT) en bij % zonder kwartaal (LET OP)',
+           m11.startswith('FOUT: kwartaal niet herkend') and m12.startswith('LET OP: vul het kwartaal in'), '%s · %s' % (m11, m12))
+    finally:
+        d.close(True)
+
+
 def t_sko_aantal_leeg(lo):
     """leeg sjabloon: SKO-regel zonder aantal (zoals Y: VON 1.000, grond 526, termijnen 300) telt als 1 woning in de
     aansluiting per woningtype; met aantal 2 het dubbele"""
@@ -1663,6 +1700,7 @@ def main():
         t_overzetten(lo, demo)
         t_sko_prijslijst(demo)
         t_sko_aantal_leeg(lo)
+        t_daeb_pct(lo)
         t_prognose(demo)
         t_scenarios(demo)
         t_daeb100_inlezen(lo)
