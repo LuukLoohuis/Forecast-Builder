@@ -10,7 +10,7 @@ from lxml import etree
 
 VERS = ['Budget', 'Q1', 'Q2', 'Q3', 'Q4']
 NY = 6                       # jaren P_RJ .. P_RJ+5
-BW = 17                      # kolommen per versieblok
+BW = 21                      # kolommen per versieblok (j 17-20 = kosten per kwartaal)
 G0 = 7                       # eerste blokkolom (G)
 R_HDR, R_LAB, R_SRC, R_C1, R_C2 = 22, 23, 24, 25, 26
 R_OP, R_DN, R_NOL, R_TOT, R_DUMP, R_NIET, R_FOP, R_FDN = 27, 28, 29, 30, 31, 32, 33, 34
@@ -89,10 +89,15 @@ def berekening(bk, sty):
                 s.set(f'{c}{R_C2}', formula='0', style=NUM)
             elif j in (14, 15):
                 s.set(f'{c}{R_LAB}', is_str=True, style=H, formula=f'"Correctie "&{"" if True else ""}"{"omzet" if j == 14 else "OPR"}"&CHAR(10)&P_RJ')
+            elif j >= 17:
+                kq = j - 16
+                s.set(f'{c}{R_LAB}', is_str=True, style=H, formula=f'"Kosten"&CHAR(10)&P_RJ&"-Q{kq}"')
+                s.set(f'{c}{R_C1}', style=NUM, formula=f'IF({wbs}=0,0,IFERROR(MATCH("Kosten "&P_RJ&"-Q{kq}",INDEX({Z},{kop},0),0),0))')
+                s.set(f'{c}{R_C2}', formula='0', style=NUM)
             else:
                 s.set(f'{c}{R_LAB}', text='Regels\nin dump', style=H)
             # bronregel
-            if j < 14:
+            if j < 14 or j >= 17:
                 s.set(f'{c}{R_SRC}', is_str=True, style=SUB,
                       formula=f'IF({c}${R_C1}=0,"–",SUBSTITUTE(ADDRESS(1,{c}${R_C1},4),"1","")&IF({c}${R_C2}>0," + "&SUBSTITUTE(ADDRESS(1,{c}${R_C2},4),"1",""),""))')
             elif j in (14, 15):
@@ -100,9 +105,10 @@ def berekening(bk, sty):
             else:
                 s.set(f'{c}{R_SRC}', is_str=True, style=SUB, formula=f'"kolom "&$N${vr}')
             # projectregels
+            sg = '-' if j < 14 else ''
             for r in range(R0, R1 + 1):
-                if j < 14:
-                    f = (f'IF(OR($A{r}="",{c}${R_C1}=0,${cnt}{r}=0),"",-(SUMIFS(INDEX({Z},0,{c}${R_C1}),INDEX({Z},0,{wbs}),$A{r})'
+                if j < 14 or j >= 17:
+                    f = (f'IF(OR($A{r}="",{c}${R_C1}=0,${cnt}{r}=0),"",{sg}(SUMIFS(INDEX({Z},0,{c}${R_C1}),INDEX({Z},0,{wbs}),$A{r})'
                          f'+IF({c}${R_C2}>0,SUMIFS(INDEX({Z},0,{c}${R_C2}),INDEX({Z},0,{wbs}),$A{r}),0)))')
                     s.set(f'{c}{r}', formula=f, style=NUM)
                 elif j in (14, 15):
@@ -113,14 +119,14 @@ def berekening(bk, sty):
                     s.set(f'{c}{r}', style=NUM, formula=f'IF(OR($A{r}="",{wbs}=0),0,COUNTIF(INDEX({Z},0,{wbs}),$A{r}))')
             # totaalregels
             rng = f'{c}{R0}:{c}{R1}'
-            if j < 16 and not (j in (14, 15) and v not in CORR):
+            if j != 16 and not (j in (14, 15) and v not in CORR):
                 s.set(f'{c}{R_OP}', style=TOT, formula=f'SUMIFS({rng},$C${R0}:$C${R1},"Opstal",$D${R0}:$D${R1},"Ja")')
                 s.set(f'{c}{R_DN}', style=TOT, formula=f'SUMIFS({rng},$C${R0}:$C${R1},"Deelneming",$D${R0}:$D${R1},"Ja")')
                 s.set(f'{c}{R_FOP}', style=NUM, formula=f'SUMIFS({rng},$C${R0}:$C${R1},"Opstal",$F${R0}:$F${R1},"Ja")'
-                      + (f'+IF(AND(Sel_WBS="*",OR(Sel_TypeCrit="*",Sel_TypeCrit="Opstal")),{c}{R_NOL},0)' if j < 14 else ''))
+                      + (f'+IF(AND(Sel_WBS="*",OR(Sel_TypeCrit="*",Sel_TypeCrit="Opstal")),{c}{R_NOL},0)' if (j < 14 or j >= 17) else ''))
                 s.set(f'{c}{R_FDN}', style=NUM, formula=f'SUMIFS({rng},$C${R0}:$C${R1},"Deelneming",$F${R0}:$F${R1},"Ja")')
-                if j < 14:
-                    s.set(f'{c}{R_DUMP}', style=NUM, formula=(f'IF({c}${R_C1}=0,0,-(SUMIFS(INDEX({Z},0,{c}${R_C1}),INDEX({Z},0,{wbs}),"?*")'
+                if j < 14 or j >= 17:
+                    s.set(f'{c}{R_DUMP}', style=NUM, formula=(f'IF({c}${R_C1}=0,0,{sg}(SUMIFS(INDEX({Z},0,{c}${R_C1}),INDEX({Z},0,{wbs}),"?*")'
                                                               f'+IF({c}${R_C2}>0,SUMIFS(INDEX({Z},0,{c}${R_C2}),INDEX({Z},0,{wbs}),"?*"),0)))'))
                     s.set(f'{c}{R_NOL}', style=NUM, formula=f'IF(OR(Sel_Deelgebied="Alle",Sel_Deelgebied="",Sel_Deelgebied="(geen)"),{c}{R_DUMP}-SUM({rng}),0)')
                     s.set(f'{c}{R_NIET}', style=NUM, formula=f'{c}{R_DUMP}-{c}{R_TOT}')
@@ -335,8 +341,8 @@ def main(src, dst, herberekend=None, reserves=None):
     bron_reserves(bk, sty, reserves); move_sheet(bk, 'Bron_Reserves', 'Bron_Mijlpalen')
     projectlijst_reserves(bk, sty, oranje); bandbreedte_grafiek(bk); outlook_grafiek(bk); outlook_jaren_vijf(bk); start(bk); verberg_rekenbladen(bk)
     projecten_zichtbaar(bk, herberekend)
-    from patch_v7c import reserves_naam, start_tegels
-    reserves_naam(bk, sty); start_tegels(bk)
+    from patch_v7c import reserves_naam, start_tegels, herkenning_robuust
+    reserves_naam(bk, sty); herkenning_robuust(bk); start_tegels(bk)
     pp = bk.sheet('PPT')
     sst = [''.join(si.itertext()) for si in etree.fromstring(bk.data['xl/sharedStrings.xml'])]
     for r in range(40, 80):
@@ -350,6 +356,8 @@ def main(src, dst, herberekend=None, reserves=None):
         if f is not None and f.text == 'IFERROR(Projecten!$K$6*P_Factor,"–")':
             f.text = 'IFERROR(SUM(Projecten!$K$10:$K$109)*P_Factor,"–")'
             c.set(f'H{r}', text='Verschil = project dat niet op de Projectlijst staat (Berekening, rij 29).', style=c.style(f'H{r}'))
+    from patch_v7d import ak_dekking
+    ak_dekking(bk, sty, move_sheet)
     bk.save(dst)
 
 if __name__ == '__main__': main(*sys.argv[1:])

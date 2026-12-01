@@ -7,6 +7,9 @@ Attribute VB_Exposed = True
 Attribute VB_TemplateDerived = False
 Attribute VB_Customizable = True
 Private Sub Workbook_Open()
+    On Error Resume Next
+    If Application.Calculation <> xlCalculationAutomatic Then Application.Calculation = xlCalculationAutomatic   ' anders rekent geplakte data niet door
+    On Error GoTo 0
     Application.Run "RDFO_FilterBijwerken"
 End Sub
 

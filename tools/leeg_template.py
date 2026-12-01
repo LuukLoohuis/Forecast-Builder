@@ -34,6 +34,7 @@ def main(src, dst):
         rs = bk.sheet('Bron_Reserves'); clear_values(rs, 1, 1, 10**6, 10**7, whole_rows=True)
         rs.set('A1', text='Plak hier de reserves-export (hele blad, vanaf A1): per WBS de kolommen Onvoorzien, Commerciële reserve en Nazorg.')
     clear_values(bk.sheet('Projecten'), col2n('AC'), 10, col2n('AK'), 109)
+    for c in ('H', 'L', 'P', 'T'): clear_values(bk.sheet('AK-dekking'), col2n(c), 27, col2n(c), 126)
     ms.set('A1', text='Plak hier de mijlpalen-export (hele blad, vanaf A1): rij 1 = mijlpalen, rij 2 = verwacht/werkelijk, kolom A = "WBS - naam".')
     clear_values(bk.sheet('Projecten'), 19, 10, 19, 109)
     pj = bk.sheet('Projecten')
@@ -41,7 +42,7 @@ def main(src, dst):
     for sh, ref in [('Invoer', 'D8')]:
         s = bk.sheet(sh); s.set(ref, text='Regio (invullen)', style=s.style(ref))
     d = bk.sheet('Dashboard'); d.set('N5', text='Alle', style=d.style('N5'))
-    for sh, ref in [('Projectdetail', 'C4'), ('AK-dekking', 'F11'), ('Bandbreedte', 'AJ25')]:
+    for sh, ref in [('Projectdetail', 'C4'), ('AK-dekking', 'F13'), ('Bandbreedte', 'AJ25')]:
         c, r = split(ref); clear_values(bk.sheet(sh), col2n(c), r, col2n(c), r)
     clear_values(bk.sheet('Versies'), 3, 6, 3, 10); clear_values(bk.sheet('Versies'), 11, 6, 11, 10)
     spec = [('PL_Invoer', 0, 0), ('PK_Keuzes', 0, 0), ('PK_AKEigen', 0, 0), ('RS_Invoer', 0, 0), ('RS_Eigen', 0, 0), ('Gebieden', 0, 0),

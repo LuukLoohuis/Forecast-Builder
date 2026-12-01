@@ -106,6 +106,7 @@ def start_tegels(bk):
     tegel = S.xf(font=f_tegel, fill=S.fill('F3F5F9'), rand=S.rand('FFFFFF', 'thick'), horizontal='left', wrapText=1, vertical='center', indent=1)
     balk = S.xf(font=f_kop, numfmt=S.numfmt('0" van 10 geplakt"'), vertical='center')
     rood = S.dxf('FBE0DD', '9B1C1C', True); geel = S.dxf('FFE699', navy, True); groen = S.dxf('E2EFDA', '1E5E2B', False)
+    oranje = S.dxf('FCD9A0', '7A4100', True)
     S.bewaar()
     # oude lijst weg
     for r in range(7, 21):
@@ -129,13 +130,18 @@ def start_tegels(bk):
     for i, (blad, label, n, tel, huidig) in enumerate(alle):
         col = 'G' if i < 5 else 'H'; r = 15 + (i % 5); ref = f'{col}{r}'
         ster = f'&IF({huidig},"   ★ huidig","")' if huidig else ''
-        st.set(ref, is_str=True, style=tegel,
-               formula=f'IF({n}>0,"✔  ","–  ")&"{label}"{ster}&CHAR(10)&IF({n}>0,{tel},"nog niet geplakt")')
+        if huidig:     # ZPMW03: geplakt maar niet herkend = oranje
+            f = (f'IF({n}>0,"✔  {label}"{ster}&CHAR(10)&{tel},IF(COUNTA({blad}!$A$1:$Z$40)>1,"⚠  {label}"{ster}&CHAR(10)&"geplakt, niet herkend: zie Versies",'
+                 f'"–  {label}"{ster}&CHAR(10)&"nog niet geplakt"))')
+        else:
+            f = f'IF({n}>0,"✔  ","–  ")&"{label}"{ster}&CHAR(10)&IF({n}>0,{tel},"nog niet geplakt")'
+        st.set(ref, is_str=True, style=tegel, formula=f)
         add_hyperlink(st, ref, f'{blad}!A1', label)
     tot = '+'.join(f'IF({n}>0,1,0)' for _, _, n, _, _ in alle)
     st.set('G14', text='Dumps', style=st.style('B14'))
     st.set('H14', formula=tot, style=balk)
-    st.set('G20', text='Groen = geplakt · rood = nog plakken · geel = huidig kwartaal. Klik op een tegel om erheen te gaan.', style=st.style('B12'))
+    st.set('G20', text='Groen = geplakt · rood = nog plakken · oranje = geplakt maar niet herkend · geel = huidig kwartaal. Klik op een tegel om erheen te gaan.', style=st.style('B12'))
+    add_cf(st, 'G15:H19', 'LEFT(G15,1)="⚠"', oranje, prio=1)
     add_cf(st, 'G15:H19', 'LEFT(G15,1)="–"', rood, prio=1)
     add_cf(st, 'G15:H19', 'ISNUMBER(SEARCH("★",G15))', geel, prio=2)
     add_cf(st, 'G15:H19', 'LEFT(G15,1)="✔"', groen, prio=3)
@@ -158,3 +164,46 @@ def start_tegels(bk):
     wb = wb.replace('<definedName name="_xlnm.Print_Area" localSheetId="0">Start!$A$1:$G$35</definedName>',
                     '<definedName name="_xlnm.Print_Area" localSheetId="0">Start!$A$1:$H$35</definedName>')
     bk.settext('xl/workbook.xml', wb)
+
+
+# ------------------------------------------------------------------ herkenning van geplakte ZPMW03's robuuster
+def herkenning_robuust(bk):
+    """Kopregel 'WBS-element' zoeken in de eerste 30 rijen (was 15 / 5) en spaties rond de kop toestaan."""
+    tabs = [f"'{v} ZPMW03'" for v in ['Budget', 'Q1', 'Q2', 'Q3', 'Q4']]
+    def koprij(tab):
+        f = '0'
+        for rr in range(30, 0, -1): f = f'IF(COUNTIF({tab}!${rr}:${rr},"*WBS?element*")>0,{rr},{f})'
+        return f
+    vr = bk.sheet('VERSIE_REKEN')
+    for k, tab in enumerate(tabs):
+        r = 6 + k
+        vr.set(f'CE{r}', formula=koprij(tab), style=vr.style(f'CE{r}'))
+    for row in vr.rows.values():
+        for c in row.findall(N+'c'):
+            f = c.find(N+'f')
+            if f is None or not f.text: continue
+            t = f.text.replace('$A$1:$GZ$15', '$A$1:$GZ$30').replace('MATCH("WBS-element",', 'MATCH("*WBS?element*",')
+            if t != f.text: f.text = t
+    b = bk.sheet('Berekening')
+    for k, tab in enumerate(tabs):
+        r = 5 + k; v = ['Budget', 'Q1', 'Q2', 'Q3', 'Q4'][k]
+        b.set(f'L{r}', formula=koprij(tab), style=b.style(f'L{r}'))
+        b.set(f'M{r}', formula=f'IF(L{r}=0,0,IFERROR(MATCH("*WBS?element*",INDEX(Z_{v},L{r},0),0),0))', style=b.style(f'M{r}'))
+    # STG_ZPMW03: kolom WBS ook bij een spatie of ander streepje in de kop
+    stg = bk.sheet('STG_ZPMW03')
+    stg.set('B3', formula='IFERROR(MATCH("*WBS?element*",INDEX(B_ZPMW03,P_ZHdr,0),0),0)', style=stg.style('B3'))
+    # Controle: duidelijke uitleg als de kopregel ontbreekt
+    c = bk.sheet('Controle')
+    for r in range(9, 15):
+        d = c.cell(f'D{r}'); t = ''.join(d.itertext())
+        if c.cell(f'E{r}').find(N+'f') is not None and 'COUNTA(INDEX(B_ZPMW03,0,1))' in c.cell(f'E{r}').find(N+'f').text:
+            c.set(f'H{r}', is_str=True, style=c.style(f'H{r}'),
+                  formula=('IF(INDEX(VERSIE_REKEN!$CE$6:$CE$10,P_UploadIdx)=0,"De kopregel met WBS-element is niet gevonden in tabblad \'"&Invoer!$D$14&" ZPMW03\'. '
+                           'Plak de export mét kopregel, vanaf cel A1.","Regels zonder sleutel kunnen niet gekoppeld worden en vallen anders stil weg.")'))
+    # Versies: geplakt maar niet herkend
+    vs = bk.sheet('Versies')
+    for k, tab in enumerate(tabs):
+        r = 6 + k; el = vs.cell(f'O{r}').find(N+'f')
+        if el is not None:
+            el.text = el.text.replace(f'IF(VERSIE_REKEN!$CE${r}=0,"– nog niet geplakt",',
+                                      f'IF(VERSIE_REKEN!$CE${r}=0,IF(COUNTA({tab}!$A$1:$Z$40)>1,"⚠ geplakt, maar de kopregel met WBS-element is niet gevonden (eerste 30 rijen)","– nog niet geplakt"),')

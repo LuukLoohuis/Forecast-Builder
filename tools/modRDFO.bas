@@ -12,7 +12,7 @@ Private Const HISTORIE_LAATSTE_RIJ As Long = 5005
 Private Const BRON_CAPACITEIT As Long = 500
 Private Const IMPORTLOG_KOLOM As Long = 24        ' kolom X op Historie
 Private Const dumps As String = "Budget ZPMW03,Q1 ZPMW03,Q2 ZPMW03,Q3 ZPMW03,Q4 ZPMW03,Bron_Woningetalage,Bron_AK,Bron_AKR,Bron_Mijlpalen,Bron_Reserves"
-Private Const rekenbladen As String = "VERSIE_REKEN,CALC_Versies,VERW_Project,SCEN,STG_ZPMW03,STG_Woningetalage,STG_AKR"
+Private Const rekenbladen As String = "AK_reken,VERSIE_REKEN,CALC_Versies,VERW_Project,SCEN,STG_ZPMW03,STG_Woningetalage,STG_AKR"
 Private Const verborgen As String = "Historie,SCEN,Concept,VERW_Project,CALC_Versies,STG_ZPMW03,STG_Woningetalage,Bron_ZPMW03,Bron_Woningetalage,Bron_AK,Bron_AKR,STG_AKR,Lijsten,PPT,Dias"
 
 ' ---------------------------------------------------------------- huisstijl
@@ -236,7 +236,7 @@ Private Function ProjectenErbij(ByVal stil As Boolean) As Long
         Set ws = ThisWorkbook.Worksheets(CStr(v) & " ZPMW03")
         On Error GoTo 0
         If Not ws Is Nothing Then
-            If KolomNr(ws, "WBS-element") > 0 Then
+            If KolomNr(ws, "*WBS?element*") > 0 Then
                 gevonden = True
                 k = ProjectenErbijTab(ws, True)
                 If k > 0 Then n = n + k
@@ -262,7 +262,7 @@ Private Function ProjectenErbijTab(ByVal wsZ As Worksheet, ByVal stil As Boolean
     Set wsE = ThisWorkbook.Worksheets("Bron_Woningetalage")
     Set pl = Nm("PL_Invoer")          ' Projectlijst A..D: WBS, naam, type, gebied
     Set det = Nm("PL_Details")        ' Projectlijst U..AF: projectdefinitie, aandeel, segment, strapo, verdeling
-    cW = KolomNr(wsZ, "WBS-element"): cP = KolomNr(wsZ, "Projectdefinitie"): co = KolomNr(wsZ, "Omschrijving")
+    cW = KolomNr(wsZ, "*WBS?element*"): cP = KolomNr(wsZ, "Projectdefinitie"): co = KolomNr(wsZ, "Omschrijving")
     eS = KolomNr(wsE, "Stufe 3"): eA = KolomNr(wsE, "Aantal woningen"): eH = KolomNr(wsE, "Aandeel Heijm.")
     If cW = 0 Then
         If Not stil Then MsgBox "In tabblad '" & wsZ.Name & "' staat nog geen ZPMW03 (kolom 'WBS-element' niet gevonden)." & vbCr & "Plak de export daar, of zet op Invoer de juiste 'Versie van de upload'.", vbExclamation
@@ -273,7 +273,7 @@ Private Function ProjectenErbijTab(ByVal wsZ As Worksheet, ByVal stil As Boolean
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
     vrij = 1
-    For r = KopRij(wsZ, "WBS-element") + 1 To wsZ.Cells(wsZ.Rows.Count, cW).End(xlUp).Row
+    For r = KopRij(wsZ, "*WBS?element*") + 1 To wsZ.Cells(wsZ.Rows.Count, cW).End(xlUp).Row
         wbS = Trim(CStr(wsZ.Cells(r, cW).Value))
         If wbS <> "" And Application.WorksheetFunction.CountIf(pl.Columns(1), wbS) = 0 Then
             Do While vrij <= pl.Rows.Count
@@ -516,7 +516,8 @@ Public Sub RDFO_LeegMaken()
     Nm("RS_Eigen").ClearContents
     On Error GoTo Fout
     ThisWorkbook.Worksheets("Projectdetail").Range("C4").Value = ""
-    ThisWorkbook.Worksheets("AK-dekking").Range("F11").Value = ""
+    ThisWorkbook.Worksheets("AK-dekking").Range("F13").Value = ""
+    ThisWorkbook.Worksheets("AK-dekking").Range("H27:H126,L27:L126,P27:P126,T27:T126").ClearContents
     ' projectlijst: alleen de invoerkolommen (G, K en U zijn verwijzingen naar Projectlijst)
     Nm("PL_Invoer").ClearContents                    ' Projectlijst A..D (WBS, naam, type, gebied)
     Nm("PL_Invoer").Interior.Color = RGB(255, 244, 204)
