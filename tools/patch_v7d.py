@@ -232,7 +232,36 @@ def koppel(bk):
 
 
 def ak_dekking(bk, sty, move_sheet):
+    ak_percentages(bk)
     hernoem_oud(bk)
     s = nieuw_blad(bk, sty, move_sheet)
     vul(bk, s, sty)
     koppel(bk)
+
+
+def ak_percentages(bk):
+    """AK-percentagedump in twee vormen: kolom 'AK %' als fractie (0,06) of 'Prcntage' in procenten (6,00), met of
+    zonder kolom 'Dekking soort' (dan alleen regels met soort AK). Meerdere regels per WBS = gemiddelde."""
+    inv = bk.sheet('Invoer'); st = inv.style('X28')
+    inv.set('W28', style=st, formula='IFERROR(MATCH("*WBS?element*",Bron_AK!$1:$1,0),0)')
+    inv.set('X28', style=st, formula=('IFERROR(MATCH("AK %*",Bron_AK!$1:$1,0),IFERROR(MATCH("Prcntage*",Bron_AK!$1:$1,0),'
+                                      'IFERROR(MATCH("*ercentage*",Bron_AK!$1:$1,0),0)))'))
+    inv.set('Y28', style=st, formula='IF(X28=0,1,IF(MAX(INDEX(Bron_AK!$A$2:$Z$3000,0,X28))>1,100,1))')
+    inv.set('Z28', style=st, formula='IFERROR(MATCH("Dekking*",Bron_AK!$1:$1,0),0)')
+    bk.set_name('AK_PctDeler', 'Invoer!$Y$28'); bk.set_name('AK_KolSoort', 'Invoer!$Z$28')
+    pat = re.compile(r'IFERROR\(INDEX\(Bron_AK!\$A\$2:\$Z\$3000,MATCH\((\$?[A-Z]+\$?\d+),INDEX\(Bron_AK!\$A\$2:\$Z\$3000,0,AK_KolWBS\),0\),AK_KolPct\),""\)')
+    B = 'Bron_AK!$A$2:$Z$3000'
+    def nieuw(m):
+        w = m.group(1)
+        return (f'IFERROR(IF(AK_KolSoort>0,AVERAGEIFS(INDEX({B},0,AK_KolPct),INDEX({B},0,AK_KolWBS),{w},INDEX({B},0,AK_KolSoort),"AK"),'
+                f'AVERAGEIFS(INDEX({B},0,AK_KolPct),INDEX({B},0,AK_KolWBS),{w}))/AK_PctDeler,"")')
+    n = 0
+    for nm in ('Invoer', 'VERSIE_REKEN'):
+        s = bk.sheet(nm)
+        for row in s.rows.values():
+            for c in row.findall(N+'c'):
+                f = c.find(N+'f')
+                if f is not None and f.text and 'AK_KolPct' in f.text:
+                    t = pat.sub(nieuw, f.text)
+                    if t != f.text: f.text = t; n += 1
+    print('  AK %-formules aangepast:', n)
