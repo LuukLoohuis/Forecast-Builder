@@ -44,6 +44,8 @@ Op `Start` (kolom M) staan alle tabbladen in werkvolgorde met een link; elk tabb
    - parkeren/commercieel: verdeling naar rato van de bouwtermijnen of handmatig;
    - eventueel de correctieregel.
    Onderaan beide CF-tabbladen staat het **CF-overzicht**: zo wordt de cashflow per kwartaal (actuals en prognose).
+   - DAEB-fees (blok *Opbrengsten DAEB*): per fee-component naam en totaal; per fee-regel een %, een kwartaal of een bedrag, alles optioneel. Wat niet in een kwartaal staat, wordt automatisch verdeeld van start bouw (of nu) t/m oplevering (restregel onder de groep).
+   - De PEW (FO - huidig) is leidend: past de planning vanaf nu niet in PEW − actuals, dan schaalt de prognose naar de PEW en staat er een **LET OP** onder het CF-overzicht en op Start (blok 3, kolom G). Klopt de planning, pas dan de PEW in SAP aan.
 5. **CF - kosten:**
    - per type de bouwtermijnen kosten (standaard gelijk aan de opbrengsten);
    - per post *Handmatig*, *Voorstel* (wat nog over is, gelijk verdeeld t/m oplevering) of *Transport* (naar rato van het transport), tot "Nog te verdelen" 0 is.

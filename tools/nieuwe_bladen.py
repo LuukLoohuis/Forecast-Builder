@@ -281,19 +281,22 @@ def maak_start(wb, demo, R):
 
     # 3 prognose ------------------------------------------------------------------------------------
     section(ws, 21, '3 · PROGNOSE')
-    cell(ws, 'C22', 'definitief', F_HEAD, FILL_HEAD)
+    cell(ws, 'C22', 'planning', F_HEAD, FILL_HEAD)
     cell(ws, 'D22', 'PEW', F_HEAD, FILL_HEAD)
     cell(ws, 'E22', 'verschil', F_HEAD, FILL_HEAD)
     prog = [
-        (23, 'Totaal kosten (CF - kosten, rij %d ↔ PEW)' % R['k_tot_rij'], "=SUM(%s)" % R['k_tot'], "=N(%s)" % R['k_pew']),
+        (23, 'Totaal kosten (CF - kosten, rij %d ↔ PEW)' % R['k_tot_rij'], "=SUM(%s)" % R['k_tot'], "=N(%s)" % R['k_pew'], 'kosten'),
         (24, 'Totaal opbrengsten (CF - opbrengsten, rij %d ↔ PEW)' % R['o_tot_rij'], "=SUM(%s)" % R['o_tot'],
-         "=N(%s)*1000" % R['pew_o']),
+         "=N(%s)*1000" % R['pew_o'], 'opbrengsten'),
     ]
-    for r, lab, a, b in prog:
+    # de PEW (FO - huidig) is leidend; kolom G: LET OP als de planning vanaf nu niet in PEW − actuals past (dan geschaald)
+    from standaard_fo import past_in_pew
+    for r, lab, a, b, kant in prog:
         cell(ws, 'B%d' % r, lab)
         cell(ws, 'C%d' % r, a, F_BASE, FILL_CALC, NUM)
         cell(ws, 'D%d' % r, b, F_BASE, FILL_CALC, NUM)
         cell(ws, 'E%d' % r, '=C%d-D%d' % (r, r), F_BASE, FILL_CALC, NUM)
+        cell(ws, 'G%d' % r, '=' + past_in_pew(kant), Font(name=FONT, size=9, bold=True, color='FFB45309'))
     cell(ws, 'B25', 'Kostenposten op Voorstel, Transport of %')
     cell(ws, 'C25', "=(COUNTIF(%s,\"Voorstel\")+COUNTIF(%s,\"Transport\")+COUNTIF(%s,\"%% van kosten\"))&\" van \"&COUNTIF(%s,\"?*\")"
          % (R['k_methode'], R['k_methode'], R['k_methode'], R['k_namen']),
@@ -334,9 +337,11 @@ def maak_start(wb, demo, R):
         ('Controles van het scenariomodel (periodes, verkoop, bouwtermijnen, DAEB)',
          "=%s&\" niet OK\"" % _dash_niet_ok(),
          "=IF(%s=0,\"OK\",\"LET OP\")" % _dash_niet_ok(), 'Dashboard, blok CONTROLES (W41-W55)'),
-        ('Cashflow sluit aan op PEW', "=Invoer!D%d&\" / \"&Invoer!F%d" % (R['inv_ok'], R['inv_ok']),
-         "=IF(AND(Invoer!D%d=\"OK\",Invoer!F%d=\"OK\"),\"OK\",\"FOUT\")" % (R['inv_ok'], R['inv_ok']),
-         'blok 3 hierboven (kosten en opbrengsten ↔ PEW)'),
+        ('Cashflow sluit aan op PEW', "=Invoer!D%d&\" / \"&Invoer!F%d&IF(AND($G$23=\"\",$G$24=\"\"),\"\",\" · planning past niet\")"
+         % (R['inv_ok'], R['inv_ok']),
+         "=IF(AND(Invoer!D%d=\"OK\",Invoer!F%d=\"OK\"),IF(AND($G$23=\"\",$G$24=\"\"),\"OK\",\"LET OP\"),\"FOUT\")"
+         % (R['inv_ok'], R['inv_ok']),
+         'blok 3 hierboven (kosten en opbrengsten ↔ PEW; LET OP in kolom G: planning past niet, pas de PEW of planning aan)'),
         ('Verkoop en transport ingepland (aantallen per woningtype)',
          "=(%s)&\" fout, \"&(%s)&\" let op\"" % (_tel(R['vt_status'], 'FOUT*'), _tel(R['vt_status'], 'LET OP*')),
          "=IF((%s)>0,\"FOUT\",IF((%s)>0,\"LET OP\",\"OK\"))" % (_tel(R['vt_status'], 'FOUT*'), _tel(R['vt_status'], 'LET OP*')),

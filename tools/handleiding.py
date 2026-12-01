@@ -109,10 +109,14 @@ ALGEMEEN = [
         ('ABK (% van kosten)', 'CF - kosten, laatste post (Direct doorbelaste projectkosten): methode % van kosten = per kwartaal '
                                'een % van de andere kosten (kolom AY, leeg = PEW van de post / PEW van de andere posten, zoals in '
                                'het oude FO); loopt mee als de andere kosten schuiven. Oud FO inlezen kiest dit zelf.'),
-        ('100% DAEB', 'Start D6 = 100% DAEB: alleen de fees van de corporatie (CF - opbrengsten, blok Opbrengsten DAEB: '
-                      'per fee naam, totaal en handmatig of gelijk verdeeld van start bouw t/m oplevering; per fee-regel % en kwartaal '
-                      '(bv. 2027 Q3 of actuals) = % x totaal van de component in dat kwartaal), de kosten, PEW en '
-                      'cashflow. Aansluiting opbrengsten en Prijslijst dump verborgen, controles daarvoor n.v.t.; PowerPoint zonder de dia\'s '
+        ('DAEB-fees', 'CF - opbrengsten, blok Opbrengsten DAEB: per fee-component naam en totaal (handmatig, of gelijk verdeeld '
+                      'van start bouw t/m oplevering). Per fee-regel is alles optioneel: een % (bedrag = % x totaal van de '
+                      'component, op naam), een kwartaal (bv. 2027 Q3 of actuals) of zelf een bedrag in een kwartaal. Wat niet in '
+                      'een kwartaal staat (totaal min de regels) komt in de restregel onder de groep en wordt automatisch gelijk '
+                      'verdeeld van start bouw (of het huidige kwartaal, als dat later is) t/m oplevering. Regels samen hoger dan '
+                      'het totaal: LET OP op de component. De termijnengrafiek toont alleen de regels met een kwartaal of actuals.'),
+        ('100% DAEB', 'Start D6 = 100% DAEB: alleen de fees van de corporatie (CF - opbrengsten, blok Opbrengsten DAEB, zie '
+                      'DAEB-fees), de kosten, PEW en cashflow. Aansluiting opbrengsten en Prijslijst dump verborgen, controles daarvoor n.v.t.; PowerPoint zonder de dia\'s '
                       'over verkoop, transport en scenario\'s. De cashflow volgt de fees zoals ingevuld in het DAEB-blok (niet de PEW uit '
                       'SAP); een fee-component zonder totaal telt de som van zijn regels. Oud FO inlezen kiest dit zelf als de aanneemsom in het PEW 0 is: '
                       'de opbrengsten komen dan als fee (Fees uit het oude FO) in het DAEB-blok.'),
@@ -120,7 +124,11 @@ ALGEMEEN = [
                             'het zelf vast te zetten. Actuals = alles uit de dump; de prognose begint in dit kwartaal.'),
         ('Prognose = PEW − actuals', 'per kant (kosten en opbrengsten) is de prognose vanaf het huidige kwartaal precies '
                                      'PEW min alle actuals; de planning op de CF-tabbladen bepaalt alleen de verdeling over '
-                                     'de kwartalen (Invoer, onder de controle: factor). Geen inhaalregel; bij een tegengesteld teken wordt niet geschaald.'),
+                                     'de kwartalen (Invoer, onder de controle: factor). Geen inhaalregel; bij een tegengesteld teken wordt niet geschaald. '
+                                     'FO - huidig (2. Ontw PEW) is leidend: past de planning vanaf nu niet in PEW − actuals (meer '
+                                     'dan 5% of €25.000 verschil), dan schaalt de prognose hem naar de PEW en staat er een LET OP '
+                                     'onder de cashflow (CF-tabbladen) en op Start (blok 3, kolom G; blok 4). Klopt de planning, '
+                                     'pas dan de PEW in SAP aan (bv. DAEB-fees die nog niet in de PEW staan).'),
         ('Nog te verdelen', 'verkooptempo: aantal woningen min t/m nu en de kwartalen; anders dan 0 = rode melding.'),
     ]),
     ('Knoppen', [

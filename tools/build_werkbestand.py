@@ -1028,6 +1028,10 @@ def main():
     for nm, ref in (('cf_idx', 'Invoer!$A$8:$A$%d' % ri), ('cf_kosten', 'Invoer!$D$8:$D$%d' % ri),
                     ('cf_omzet', 'Invoer!$F$8:$F$%d' % ri), ('cf_kosten_tot', 'Invoer!$D$%d' % rt),
                     ('cf_omzet_tot', 'Invoer!$F$%d' % rt),
+                    # prognose = PEW − actuals: restant en planning vanaf het huidige kwartaal (melding 'planning past niet')
+                    ('cf_kosten_rest', 'Invoer!$D$%d' % (ri + 8)), ('cf_omzet_rest', 'Invoer!$F$%d' % (ri + 8)),
+                    ('cf_kosten_plan', 'Invoer!$D$%d' % (ri + 9)), ('cf_omzet_plan', 'Invoer!$F$%d' % (ri + 9)),
+                    ('cf_kosten_factor', 'Invoer!$D$%d' % (ri + 10)), ('cf_omzet_factor', 'Invoer!$F$%d' % (ri + 10)),
                     ('p_huidig', 'Start!$F$8'), ('p_oplevering', 'Start!$F$9'), ('p_actuals', 'Start!$F$12'),
                     ('p_startbouw', 'Start!$F$7'), ('p_daeb100', 'Start!$D$6'),
                     ('g_bt_frea', 'OFFSET(Model!$VS$8,0,0,MAX(1,Model!$BY$96),1)')):

@@ -491,20 +491,24 @@ def t_termijnen_schema(lo):
 
 
 def t_daeb_pct(lo):
-    """DAEB-blok: per fee-regel % en kwartaal -> bedrag = % x totaal van de fee-component (op naam) in dat kwartaal;
-    meldingen bij een onbekend of ontbrekend kwartaal"""
+    """DAEB-blok: % en kwartaal per fee-regel optioneel; bedrag = % x totaal van de fee-component (op naam) in dat kwartaal;
+    wat niet in een kwartaal staat gaat naar de restregel en wordt gelijk verdeeld van start bouw (of nu) t/m oplevering;
+    korte meldingen (passen in kolom A)"""
     kopie = os.path.join(lo.tmp, 'daeb_pct.xlsm')
     controleer.testkopie(SJABLOON, kopie)
     d = lo.open(kopie)
     try:
-        o = d.Sheets.getByName('CF - opbrengsten')
+        st, o = d.Sheets.getByName('Start'), d.Sheets.getByName('CF - opbrengsten')
+        for ref, v in (('C7', 2027), ('D7', 1), ('C8', 2026), ('D8', 4), ('C9', 2028), ('D9', 4)):   # start bouw, nu, oplevering
+            st.getCellRangeByName(ref).setValue(v)
         c1, c2 = S.DAEB_KOP - 3, S.DAEB_KOP - 2
+        rest1, rest2 = S.DAEB_KOP + 9, S.DAEB_KOP + 18
         for r, naam, tot in ((c1, 'AK', 1000000), (c2, 'Bijkomende', 2000000)):
             o.getCellRangeByName('C%d' % r).setString(naam)
             o.getCellRangeByName('E%d' % r).setValue(tot)
         regels = [(1, 'AK fee na akkoord SO', 0.3, 'actuals'), (2, 'AK fee na akkoord DO', 0.7, '2027 Q3'),
-                  (6, 'Bijkomende kosten TKO', 0.4, 'Q4 2027'), (10, 'Bijkomende kosten start bouw', 0.6, '2028-Q1'),
-                  (11, 'Bijkomende kosten fout', 0.1, 'Q5 2027'), (12, 'Bijkomende rest', 0.2, '')]
+                  (6, 'Bijkomende kosten TKO', 0.4, 'Q4 2027'), (10, 'Bijkomende kosten fout', 0.1, 'Q5 2027'),
+                  (11, 'Bijkomende kosten start bouw', 0.2, ''), (12, 'Bijkomende kosten oplevering', 0.2, '2028-Q4')]
         for i, lab, pc, q in regels:
             r = S.DAEB_KOP + i
             o.getCellRangeByName('B%d' % r).setString(lab)
@@ -514,17 +518,80 @@ def t_daeb_pct(lo):
         d.calculateAll()
         jaar = int(waarde(o, 'D3'))
         kol = lambda idx: S.COLS[idx - jaar * 4]
-        verwacht = [(1, 'G', 300000), (2, kol(2027 * 4 + 3), 700000), (6, kol(2027 * 4 + 4), 800000), (10, kol(2028 * 4 + 1), 1200000)]
-        goed = all(abs(waarde(o, '%s%d' % (c, S.DAEB_KOP + i)) - v) < 0.01 and abs(waarde(o, '%s%d' % (S.CHK, S.DAEB_KOP + i)) - v) < 0.01
-                   for i, c, v in verwacht)
+        cel = lambda c, i: '%s%d' % (c, S.DAEB_KOP + i)
+        verwacht = [(1, 'G', 300000), (2, kol(2027 * 4 + 3), 700000), (6, kol(2027 * 4 + 4), 800000), (12, kol(2028 * 4 + 4), 400000)]
+        goed = all(abs(waarde(o, cel(c, i)) - v) < 0.01 and abs(waarde(o, cel(S.CHK, i)) - v) < 0.01 for i, c, v in verwacht)
         tot = waarde(o, '%s%d' % (S.CHK, S.DAEB_TOT))
         ok('DAEB-blok: % en kwartaal per fee-regel -> % x totaal van de component (op naam) in dat kwartaal',
-           goed and abs(tot - 3000000) < 0.01, 'totaal %.0f · %s' % (tot, [(i, waarde(o, '%s%d' % (S.CHK, S.DAEB_KOP + i))) for i, _, _ in verwacht]))
-        m11, m12 = tekst(o, '%s%d' % (S.STAT, S.DAEB_KOP + 11)), tekst(o, '%s%d' % (S.STAT, S.DAEB_KOP + 12))
-        ok('DAEB-blok: melding bij een onbekend kwartaal (FOUT) en bij % zonder kwartaal (LET OP)',
-           m11.startswith('FOUT: kwartaal niet herkend') and m12.startswith('LET OP: vul het kwartaal in'), '%s · %s' % (m11, m12))
+           goed and abs(tot - 3000000) < 0.01, 'totaal %.0f · %s' % (tot, [(i, waarde(o, cel(S.CHK, i))) for i, _, _ in verwacht]))
+        # Bijkomende: geplaatst 800k + 400k -> rest 800k in 2027 Q1 t/m 2028 Q4 (8 x 100k); regel zonder kwartaal: geen melding
+        venster = [kol(2027 * 4 + 1 + j) for j in range(8)]
+        per = {c: waarde(o, '%s%d' % (c, rest2)) for c in S.COLS}
+        lab2, lab1 = tekst(o, 'C%d' % rest2), tekst(o, 'C%d' % rest1)
+        ok('DAEB-blok: zonder kwartaal geen melding; wat niet in een kwartaal staat (rest) gelijk verdeeld van start bouw t/m oplevering',
+           all(abs(per[c] - 100000) < 0.01 for c in venster) and abs(sum(per.values()) - 800000) < 0.01
+           and abs(waarde(o, '%s%d' % (S.CHK, rest2)) - 800000) < 0.01 and 'rest Bijkomende' in lab2 and '2027 Q1' in lab2
+           and '2028 Q4' in lab2 and not lab1 and waarde(o, '%s%d' % (S.CHK, rest1)) == 0
+           and tekst(o, cel(S.STAT, 11)) == '' and abs(waarde(o, cel('E', 11)) - 400000) < 0.01,
+           '%r · %s · regel zonder kwartaal: E %.0f, melding %r' % (lab2, [round(per[c]) for c in venster], waarde(o, cel('E', 11)),
+                                                                  tekst(o, cel(S.STAT, 11))))
+        m10 = tekst(o, cel(S.STAT, 10))
+        lang = [m for m in (tekst(o, '%s%d' % (S.STAT, r)) for r in range(c1, S.DAEB_TOT)) if len(m) > 36]
+        ok('DAEB-blok: korte meldingen (passen in kolom A); kwartaal onbekend = FOUT', m10 == 'FOUT: kwartaal onbekend (2027 Q3)'
+           and tekst(o, cel('A', 10)) == m10 and not lang, '%r · te lang: %s' % (m10, lang))
+        ok('CF-overzicht: zonder PEW wordt de planning niet geschaald -> LET OP "niet geschaald"',
+           'niet geschaald' in tekst(o, 'D%d' % (S.DAEB_VERKOOP + 15)), tekst(o, 'D%d' % (S.DAEB_VERKOOP + 15)))
+        # huidig kwartaal later dan start bouw: de rest begint nu (2027 Q3 t/m 2028 Q4 = 6 kwartalen)
+        st.getCellRangeByName('C8').setValue(2027)
+        st.getCellRangeByName('D8').setValue(3)
+        d.calculateAll()
+        per = [waarde(o, '%s%d' % (kol(2027 * 4 + 1 + j), rest2)) for j in range(8)]
+        ok('DAEB-blok: rest vanaf het huidige kwartaal als dat later is dan start bouw',
+           per[:2] == [0, 0] and all(abs(v - 800000 / 6) < 0.01 for v in per[2:]) and '2027 Q3' in tekst(o, 'C%d' % rest2),
+           '%s · %r' % ([round(v) for v in per], tekst(o, 'C%d' % rest2)))
+        # afwijkend bedrag: binnen 0,5% of in de actuals geen melding (het verschil gaat naar de rest); daarboven LET OP;
+        # regels samen hoger dan het totaal: LET OP op de component en geen rest
+        o.getCellRangeByName(cel(kol(2028 * 4 + 4), 12)).setValue(401000)
+        o.getCellRangeByName(cel('G', 1)).setValue(250000)
+        d.calculateAll()
+        klein = (tekst(o, cel(S.STAT, 12)), tekst(o, cel(S.STAT, 1)), waarde(o, '%s%d' % (S.CHK, rest1)))
+        o.getCellRangeByName(cel(kol(2028 * 4 + 4), 12)).setValue(2500000)
+        d.calculateAll()
+        groot = (tekst(o, cel(S.STAT, 12)), tekst(o, '%s%d' % (S.STAT, c2)), tekst(o, 'A%d' % c2), waarde(o, '%s%d' % (S.CHK, rest2)))
+        ok('DAEB-blok: afwijking ≤ 0,5% of in de actuals zonder melding (verschil naar de rest); groter -> LET OP; regels > totaal '
+           '-> LET OP op de component, geen rest',
+           klein[:2] == ('', '') and abs(klein[2] - 50000) < 0.01 and groot[0] == 'LET OP: bedrag ≠ % × totaal'
+           and groot[1] == 'LET OP: regels hoger dan het totaal' and groot[2] == groot[1] and groot[3] == 0, '%s · %s' % (klein, groot))
     finally:
         d.close(True)
+
+
+def t_pew_leidend(doc):
+    """de PEW (FO - huidig, 2. Ontw PEW) is leidend: past de planning vanaf nu niet in PEW − actuals, dan een LET OP onder de
+    cashflow en op Start (blok 3 kolom G, blok 4); het totaal blijft de PEW"""
+    st, o, inv = (doc.Sheets.getByName(n) for n in ('Start', 'CF - opbrengsten', 'Invoer'))
+    rpl = S.DAEB_VERKOOP + 4 + 11
+    rij = {tekst(inv, 'C%d' % r): r for r in range(8, 90) if tekst(inv, 'C%d' % r)}
+    rt, rp = rij['Totaal'], rij['PEW']
+    rs = next(r for r in range(31, 50) if tekst(st, 'B%d' % r).startswith('Cashflow sluit aan'))
+
+    def stand():
+        doc.calculateAll()
+        return (tekst(o, 'D%d' % rpl), tekst(st, 'G24'), tekst(st, 'D%d' % rs), waarde(inv, 'F%d' % rt), waarde(inv, 'F%d' % rp))
+    voor = stand()
+    c1 = S.DAEB_KOP - 3
+    o.getCellRangeByName('C%d' % c1).setString('AK')
+    o.getCellRangeByName('E%d' % c1).setValue(round(voor[4] * 0.5))      # fees die niet in de PEW staan, zonder regels
+    na = stand()
+    o.getCellRangeByName('C%d' % c1).setString('')
+    o.getCellRangeByName('E%d' % c1).setString('')
+    terug = stand()
+    ok('PEW leidend: planning past in PEW − actuals -> OK onder de cashflow en op Start', voor[:3] == ('OK', '', 'OK'), str(voor[:3]))
+    ok('PEW leidend: fees die niet in de PEW staan -> LET OP "teruggeschaald" onder de cashflow en op Start (G24, blok 4); '
+       'totaal blijft de PEW',
+       na[0].startswith('LET OP: planning opbrengsten vanaf nu') and 'teruggeschaald' in na[0] and na[1].startswith('LET OP')
+       and na[2] == 'LET OP' and abs(na[3] - na[4]) < 1, '%s · %s · totaal %.0f, PEW %.0f' % (na[0][:130], na[2], na[3], na[4]))
+    ok('PEW leidend: fees weer weg -> weer OK', terug[:3] == voor[:3], str(terug[:3]))
 
 
 def t_sko_aantal_leeg(lo):
@@ -1702,6 +1769,7 @@ def main():
         t_sko_aantal_leeg(lo)
         t_daeb_pct(lo)
         t_prognose(demo)
+        t_pew_leidend(demo)
         t_scenarios(demo)
         t_daeb100_inlezen(lo)
         t_termijnen_schema(lo)

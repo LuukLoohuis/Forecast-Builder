@@ -267,6 +267,25 @@ def totaalrijen(ws, rijen):
             cel.border = Border(top=lijn)
 
 
+def past_in_pew(kant):
+    """Excel-expressie (zonder '='): "" als de planning vanaf het huidige kwartaal in PEW − actuals past, anders een LET OP.
+    De PEW (FO - huidig, 2. Ontw PEW) is leidend: past de planning niet, dan schaalt de prognose hem naar de PEW (Invoer,
+    factor) en meldt dit dat. kant = 'opbrengsten' of 'kosten'; bij 100% DAEB is de basis van de opbrengsten het DAEB-blok.
+    Afwijking > max(€25.000; 5% van PEW − actuals). Factor 1 (geen PEW of tegengesteld teken): niet geschaald (dan sluit
+    de cashflow niet aan: FOUT op Start). Namen cf_*_plan, cf_*_rest en cf_*_factor zet de bouw (Invoer)."""
+    s = 'omzet' if kant == 'opbrengsten' else 'kosten'
+    p, r, f = 'cf_%s_plan' % s, 'cf_%s_rest' % s, 'cf_%s_factor' % s
+    d100 = 'p_daeb100="100% DAEB"'
+    basis = 'IF(%s,"DAEB-blok","PEW")' % d100 if kant == 'opbrengsten' else '"PEW"'
+    naar = 'IF(%s,"het DAEB-blok","de PEW")' % d100 if kant == 'opbrengsten' else '"de PEW"'
+    k = lambda x: '"€"&FIXED(N(%s)/1000,0)&"k"' % x
+    return ('IF(ABS(N({p})-N({r}))<=MAX(25000,0.05*ABS(N({r}))),"",IF(N({p})=0,"LET OP: geen planning {kant} vanaf nu: "&{b}'
+            '&" − actuals "&{kr}&" staat in het huidige kwartaal","LET OP: planning {kant} vanaf nu "&{kp}&" ≠ "&{b}&" − actuals "'
+            '&{kr}&": "&IF(ABS(N({f})-1)<0.000001,"niet geschaald (geen "&{b}&" of tegengesteld teken)",'
+            'IF(ABS(N({r}))<ABS(N({p})),"teruggeschaald","opgeschaald")&" naar "&{n})))'
+            ).format(p=p, r=r, f=f, kant=kant, b=basis, n=naar, kp=k(p), kr=k(r))
+
+
 def cf_overzicht(ws, R):
     """CF-overzicht onderaan CF - opbrengsten en CF - kosten (beide hetzelfde): per kwartaal de definitieve cashflow zoals
     in Invoer en VENA (opbrengsten, kosten, saldo, cumulatief), met links totaal · actuals · prognose. Kolom G = alles
@@ -320,8 +339,16 @@ def cf_overzicht(ws, R):
     ws.conditional_formatting.add(rng, FormulaRule(formula=['%s$%d="nu"' % (COLS[0], rs)], fill=geel))
     ws.conditional_formatting.add('%s%d:%s%d' % (COLS[0], rc, laatste, rc),
                                   FormulaRule(formula=['%s%d<-0.5' % (COLS[0], rc)], font=Font(color='FFB91C1C', bold=True)))
-    ws.conditional_formatting.add('D%d' % rchk, FormulaRule(formula=['LEFT(D%d,2)="OK"' % rchk], font=Font(color='FF15803D', bold=True)))
-    ws.conditional_formatting.add('D%d' % rchk, FormulaRule(formula=['LEFT(D%d,6)="LET OP"' % rchk], font=Font(color='FFB45309', bold=True)))
+    # de PEW is leidend: past de planning vanaf nu niet in PEW − actuals, dan is de prognose geschaald -> LET OP
+    rpl = rchk + 1
+    assert ws['B%d' % rpl].value is None and ws['D%d' % rpl].value is None, 'CF-overzicht: rij %d is niet leeg' % rpl
+    zet(ws, 'B%d' % rpl, 'Controle: planning past in PEW − actuals', FN)       # ≤ 45 tekens: blijft op het blad
+    o_, k_ = past_in_pew('opbrengsten'), past_in_pew('kosten')
+    zet(ws, 'D%d' % rpl, '=IF(AND({o}="",{k}=""),"OK",IF({o}="",{k},IF({k}="",{o},{o}&" · "&SUBSTITUTE({k},"LET OP: ",""))))'
+        .format(o=o_, k=k_), FB)
+    for r_ in (rchk, rpl):
+        ws.conditional_formatting.add('D%d' % r_, FormulaRule(formula=['LEFT(D%d,2)="OK"' % r_], font=Font(color='FF15803D', bold=True)))
+        ws.conditional_formatting.add('D%d' % r_, FormulaRule(formula=['LEFT(D%d,6)="LET OP"' % r_], font=Font(color='FFB45309', bold=True)))
     zet(ws, 'I1', '=HYPERLINK("#B%d","↓ CF-overzicht (wat wordt de cashflow)")' % R, Font(name='Heijmans-BoldCon', size=10, color='FF003366', underline='single'))
 
 
@@ -663,38 +690,52 @@ def maak_opbrengsten(ws):
     # DAEB-blok (leeg; zelfde opzet als in het werkbestand)
     zet(ws, 'C%d' % DAEB0, 'DAEB-woningen (corporatie): fee-componenten (naam + totaal), bedragen per kwartaal, aantal en '
                            'verkoop. Leeg = geen DAEB.', FN)
-    for i, r in enumerate((DAEB_KOP - 3, DAEB_KOP - 2), 1):
+    c1, c2 = DAEB_KOP - 3, DAEB_KOP - 2
+    # fee-regels per groep en per component een restregel (de lege regel onder de groep; kolom B blijft leeg, zodat de
+    # grafiek, de macro's en Oud FO inlezen hem als scheidingsregel blijven zien): wat niet in een kwartaal staat
+    # (totaal E − de regels van de component) wordt automatisch verdeeld van start bouw (of nu) t/m oplevering
+    groepen = ((DAEB_KOP + 1, DAEB_KOP + 8), (DAEB_KOP + 10, DAEB_KOP + 17))
+    rest_r = (DAEB_KOP + 9, DAEB_KOP + 18)
+    geplaatst = lambda k: '+'.join('SUMIF($%s$%d:$%s$%d,%d,$%s$%d:$%s$%d)' % (VER, a, VER, b, k, CHK, a, CHK, b) for a, b in groepen)
+    for i, r in enumerate((c1, c2), 1):
         zet(ws, 'B%d' % r, 'Fee-component %d · naam (C) en totaal € (E)' % i)
         zet(ws, 'C%d' % r, None, F, GEEL)
         zet(ws, 'E%d' % r, None, F, GEEL, NUM)
         zet(ws, 'D%d' % r, 'handmatig', F, GEEL)
+        # verborgen hulp: TOEL = in de regels van deze component geplaatst (kwartalen + actuals), VER = rest
+        zet(ws, '%s%d' % (TOEL, r), '=' + geplaatst(i), FN, None, ';;;')
+        zet(ws, '%s%d' % (VER, r), '=IF($D{r}="gelijk verdeeld",0,IF(N($E{r})-${t}{r}<1,0,ROUND(N($E{r})-${t}{r},2)))'
+            .format(r=r, t=TOEL), FN, None, ';;;')
+        zet(ws, '%s%d' % (STAT, r), '=IF(AND($D{r}<>"gelijk verdeeld",N($E{r})>0,${t}{r}-N($E{r})>MAX(1,0.005*N($E{r}))),'
+                                     '"LET OP: regels hoger dan het totaal","")'.format(r=r, t=TOEL), FB)
+        zet(ws, 'F%d' % r, '=IF(D{r}="gelijk verdeeld","gelijk verdeeld van start bouw t/m oplevering (Start): de regels van '
+                           'groep {g} tellen niet",IF(N({v}{r})>0,"groep {g} hieronder · rest automatisch verdeeld (rij {rr})",'
+                           '"groep {g} hieronder"))'.format(r=r, g=i, v=VER, rr=rest_r[i - 1]), FN)
     from openpyxl.worksheet.datavalidation import DataValidation
     dv_f = DataValidation(type='list', formula1='"handmatig,gelijk verdeeld"', allow_blank=False)
     ws.add_data_validation(dv_f)
-    dv_f.add('D%d:D%d' % (DAEB_KOP - 3, DAEB_KOP - 2))
-    zet(ws, 'F%d' % (DAEB_KOP - 3), '=IF(D%d="gelijk verdeeld","gelijk verdeeld van start bouw t/m oplevering (Start): '
-                                   'de regels van groep 1 tellen niet","groep 1 hieronder")' % (DAEB_KOP - 3), FN)
-    zet(ws, 'F%d' % (DAEB_KOP - 2), '=IF(D%d="gelijk verdeeld","gelijk verdeeld van start bouw t/m oplevering (Start): '
-                                   'de regels van groep 2 tellen niet","groep 2 hieronder")' % (DAEB_KOP - 2), FN)
+    dv_f.add('D%d:D%d' % (c1, c2))
     kopregels(ws, DAEB_KOP - 1, DAEB_KOP, act='actuals')
     zet(ws, 'B%d' % DAEB_KOP, 'Opbrengsten DAEB', FB, KOP)
     for c_, t_ in (('C', '%'), ('D', 'kwartaal'), ('E', 'bedrag (% × totaal)')):
         zet(ws, '%s%d' % (c_, DAEB_KOP), t_, FB, KOPLICHT)
-    # per fee-regel: % (C) en kwartaal (D: '2027 Q3', 'Q3 2027' of 'actuals') -> bedrag = % x totaal van de fee-component
-    # (E, op naam: de regel begint met de naam van de component, anders groep 1 = component 1) in dat kwartaal. De
-    # kwartaalcellen hebben die formule als standaard; zelf een bedrag typen mag (dan % en kwartaal leeg laten)
+    # per fee-regel (allemaal optioneel): % (C) -> bedrag = % x totaal van de fee-component (E; component op naam: de regel
+    # begint met de naam van de component, anders zijn groep); met een kwartaal (D: '2027 Q3', 'Q3 2027' of 'actuals') staat
+    # het bedrag in dat kwartaal. De kwartaalcellen hebben die formule als standaard; zelf een bedrag typen mag. Wat niet in
+    # een kwartaal staat, verdeelt de restregel van de component
     NUM0 = '#,##0;-#,##0;;'
-    c1, c2 = DAEB_KOP - 3, DAEB_KOP - 2
     eerste = lambda ref: 'LEFT(TRIM(%s&"")&" ",FIND(" ",TRIM(%s&"")&" ")-1)' % (ref, ref)
     begint = lambda ref, r: 'AND(TRIM(%s&"")<>"",LOWER(LEFT(TRIM($B%d&""),LEN(%s)))=LOWER(%s))' % (ref, r, eerste(ref), eerste(ref))
-    for r in list(range(DAEB_KOP + 1, DAEB_KOP + 9)) + list(range(DAEB_KOP + 10, DAEB_KOP + 18)):
-        g = 0 if r < DAEB_KOP + 9 else 1
+    for r in [x for a, b in groepen for x in range(a, b + 1)]:
+        g = 0 if r <= groepen[0][1] else 1
         zet(ws, 'B%d' % r, None, F, GEEL)
         zet(ws, 'C%d' % r, None, F, GEEL, '0%')
         zet(ws, 'D%d' % r, None, F, GEEL)
-        comp = 'IF(%s,1,IF(%s,2,%d))' % (begint('$C$%d' % c1, r), begint('$C$%d' % c2, r), g + 1)
-        tot = 'IF(%s=1,N($E$%d),N($E$%d))' % (comp, c1, c2)
-        zet(ws, 'E%d' % r, '=IF(AND(ISNUMBER($C{r}),N($C{r})>0,N($C{r})<=1,TRIM($D{r}&"")<>""),ROUND($C{r}*{t},2),0)'
+        # component van de regel (verborgen hulp, 1 of 2)
+        zet(ws, '%s%d' % (VER, r), '=IF(%s,1,IF(%s,2,%d))' % (begint('$C$%d' % c1, r), begint('$C$%d' % c2, r), g + 1),
+            FN, None, ';;;')
+        tot = 'IF(${v}{r}=1,N($E${a}),N($E${b}))'.format(v=VER, r=r, a=c1, b=c2)
+        zet(ws, 'E%d' % r, '=IF(AND(ISNUMBER($C{r}),N($C{r})>0,N($C{r})<=1),ROUND($C{r}*{t},2),0)'
             .format(r=r, t=tot), F, None, NUM0)
         t = 'UPPER(SUBSTITUTE(SUBSTITUTE(TRIM($D%d&"")," ",""),"-",""))' % r
         zet(ws, 'F%d' % r, ('=IF(TRIM($D{r}&"")="","",IF({t}="ACTUALS",0,IFERROR(IF(LEFT({t},1)="Q",IF(AND(LEN({t})=6,VALUE(MID({t},2,1))>=1,'
@@ -708,24 +749,41 @@ def maak_opbrengsten(ws):
                 f = '=IF(AND(N($E{r})<>0,N($F{r})={jr}*4+{j}),$E{r},0)'.format(r=r, jr=JAAR, j=j)
             zet(ws, '%s%d' % (c, r), f, F, GEEL, NUM0)
         zet(ws, '%s%d' % (CHK, r), '=SUM(%s%d:%s%d)' % (COLS[0], r, COLS[-1], r), F, None, NUM)
-        # meldingen: regel zonder naam met een bedrag (telt niet in de termijnen), % zonder kwartaal, kwartaal niet herkend,
-        # component zonder totaal, kwartaal na de laatste kolom, bedragen anders dan % x totaal
+        # meldingen (kort, zodat ze in kolom A passen): regel zonder naam met een bedrag (telt niet in de termijnen), % boven
+        # 100%, kwartaal niet herkend, component zonder totaal, kwartaal na de laatste kolom, bedrag in een kwartaal anders
+        # dan % x totaal (alleen bij een echt kwartaal; actuals mogen afwijken: het verschil gaat naar de rest)
         pct = 'AND(ISNUMBER($C{r}),N($C{r})>0)'.format(r=r)
-        zet(ws, '%s%d' % (STAT, r), ('=IF(AND(TRIM($B{r}&"")="",N({chk}{r})<>0),"FOUT: geef deze DAEB-regel een naam (anders niet in de termijnen)",'
-                                     'IF(AND(ISNUMBER($C{r}),N($C{r})>1),"LET OP: vul een % in (bv. 30%)",'
-                                     'IF(AND({pct},TRIM($D{r}&"")="",N({chk}{r})=0),"LET OP: vul het kwartaal in (bv. 2027 Q3 of actuals)",'
-                                     'IF(AND(TRIM($D{r}&"")<>"",N($F{r})<0),"FOUT: kwartaal niet herkend (typ bv. 2027 Q3 of actuals)",'
-                                     'IF(AND({pct},TRIM($D{r}&"")<>"",N($E{r})=0),"LET OP: vul het totaal van de fee-component in (kolom E)",'
-                                     'IF(AND(N($E{r})<>0,N($F{r})>{jr}*4+{nq}),"FOUT: kwartaal valt na de laatste kolom",'
-                                     'IF(AND(N($E{r})<>0,ABS(N({chk}{r})-N($E{r}))>=1),"LET OP: bedragen in de kwartalen wijken af van % × totaal",'
-                                     '"")))))))').format(r=r, chk=CHK, pct=pct, jr=JAAR, nq=NQ), FB)
+        zet(ws, '%s%d' % (STAT, r), ('=IF(AND(TRIM($B{r}&"")="",N({chk}{r})<>0),"FOUT: geef de regel een naam",'
+                                     'IF(AND(ISNUMBER($C{r}),N($C{r})>1),"LET OP: % boven 100% (typ 30%)",'
+                                     'IF(AND(TRIM($D{r}&"")<>"",N($F{r})<0),"FOUT: kwartaal onbekend (2027 Q3)",'
+                                     'IF(AND({pct},N($E{r})=0),"LET OP: totaal component ontbreekt",'
+                                     'IF(AND(N($E{r})<>0,N($F{r})>{jr}*4+{nq}),"FOUT: kwartaal na laatste kolom",'
+                                     'IF(AND(N($F{r})>0,N($E{r})<>0,ABS(N({chk}{r})-N($E{r}))>MAX(1,0.005*ABS(N($E{r})))),'
+                                     '"LET OP: bedrag ≠ % × totaal",'
+                                     '""))))))').format(r=r, chk=CHK, pct=pct, jr=JAAR, nq=NQ), FB)
+    # restregel per component: label in C (D..G blijven leeg, dan loopt de tekst door), venster in de verborgen hulp
+    # VER (eerste kwartaal: start bouw of nu, het laatste) en TOEL (t/m oplevering; zonder oplevering één kwartaal)
+    kwt = lambda x: 'INT((%s-1)/4)&" Q"&(%s-4*INT((%s-1)/4))' % (x, x, x)
+    q0, qn = '%s*4+1' % JAAR, '%s*4+%d' % (JAAR, NQ)
+    for rc, rr in zip((c1, c2), rest_r):
+        a, b, rest = '$%s%d' % (VER, rr), '$%s%d' % (TOEL, rr), '$%s$%d' % (VER, rc)
+        zet(ws, a[1:], '=MIN(MAX(N(p_startbouw),N(p_huidig),%s),%s)' % (q0, qn), FN, None, ';;;')
+        zet(ws, b[1:], '=MIN(MAX(N(p_oplevering),%s),%s)' % (a, qn), FN, None, ';;;')
+        zet(ws, 'C%d' % rr, '=IF(N({x})=0,"","↳ rest"&IF(TRIM($C${rc}&"")="",""," "&TRIM($C${rc}&""))&" "&FIXED({x},0)&" · "&{ka}'
+                            '&IF({b}>{a}," – "&{kb},""))'.format(x=rest, rc=rc, ka=kwt(a), kb=kwt(b), a=a, b=b), FN)
+        for j, c in enumerate(QCOLS, 1):          # kolom G (actuals) blijft leeg: de rest valt nooit in de actuals
+            q = '(%s*4+%d)' % (JAAR, j)
+            zet(ws, '%s%d' % (c, rr), '=IF(AND(N({x})>0,{q}>={a},{q}<={b}),{x}/({b}-{a}+1),0)'.format(x=rest, q=q, a=a, b=b),
+                FN, None, NUM0)
+        zet(ws, '%s%d' % (CHK, rr), '=SUM(%s%d:%s%d)' % (COLS[0], rr, COLS[-1], rr), FN, None, NUM)
     zet(ws, 'B%d' % DAEB_TOT, 'Totaal opbrengsten DAEB', FB)
-    # per groep (= fee-component 1 en 2): handmatig de regels, of gelijk verdeeld (totaal E) van start bouw t/m oplevering
+    # per fee-component: de regels van die component (op naam, anders zijn groep) + de rest, of gelijk verdeeld (totaal E)
+    # van start bouw t/m oplevering (dan tellen de regels niet)
     for j, c in enumerate(COLS + [CHK]):
         delen = []
-        for g, rc in enumerate((DAEB_KOP - 3, DAEB_KOP - 2)):
-            g1 = DAEB_KOP + 1 + 9 * g
-            hand = 'SUM(%s%d:%s%d)' % (c, g1, c, g1 + 7)
+        for k, (rc, rr) in enumerate(zip((c1, c2), rest_r), 1):
+            hand = '+'.join('SUMIF($%s$%d:$%s$%d,%d,%s%d:%s%d)' % (VER, a, VER, b, k, c, a, c, b) for a, b in groepen)
+            hand += '+N(%s%d)' % (c, rr)
             if c == CHK:
                 gel = 'N($E$%d)' % rc
             elif c == COLS[0]:
