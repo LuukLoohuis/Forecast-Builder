@@ -86,7 +86,7 @@ Public Sub RDFO_BronnenInlezen()
     Nm("CT_Bekeken").ClearContents   ' nieuwe bronnen = waarschuwingen opnieuw bekijken
     Nm("P_Peildatum").Value = peil
     Nm("P_RJ").Value = Year(peil)
-    Nm("P_UploadVersie").Value = versie
+    ThisWorkbook.Worksheets("Dashboard").Range("E5").Value = versie   ' kwartaal kies je op het Dashboard; Invoer volgt
     If versie = "Budget" Then Nm("P_UploadVJ").Value = Year(peil) + 1 Else Nm("P_UploadVJ").Value = Year(peil)
     Nm("P_VJ").Value = Nm("P_UploadVJ").Value
     Nm("P_ImportID").Value = impId

@@ -207,3 +207,17 @@ def herkenning_robuust(bk):
         if el is not None:
             el.text = el.text.replace(f'IF(VERSIE_REKEN!$CE${r}=0,"– nog niet geplakt",',
                                       f'IF(VERSIE_REKEN!$CE${r}=0,IF(COUNTA({tab}!$A$1:$Z$40)>1,"⚠ geplakt, maar de kopregel met WBS-element is niet gevonden (eerste 30 rijen)","– nog niet geplakt"),')
+
+
+def start_geen_geel(bk):
+    """Start: stappen (B15:B19) en de link naar de Handleiding (B21) zonder geel invulvlak; geel = alleen invoer."""
+    st = bk.sheet('Start'); S = Stijlen(bk)
+    xfs = S.x.find(N+'cellXfs'); nieuw = {}
+    for ref in ['B15', 'B16', 'B17', 'B18', 'B19', 'B21']:
+        sid = st.style(ref)
+        if sid is None: continue
+        if sid not in nieuw:
+            x = copy.deepcopy(xfs.findall(N+'xf')[int(sid)]); x.set('fillId', '0')
+            xfs.append(x); xfs.set('count', str(len(xfs))); nieuw[sid] = str(len(xfs) - 1)
+        st.cell(ref).set('s', nieuw[sid])
+    S.bewaar()
