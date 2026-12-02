@@ -922,6 +922,39 @@ def t_palet_werkbestand():
        '%d typegrafieken, %d met vorige prognose' % (len(typen), len(vorig)))
 
 
+def t_as_en_reserve():
+    """grafieken in € mln: de waarde-as met één decimaal (€0,5M / −€1,0M, geen twee keer −€1M) op het Dashboard en de dia;
+    PEW-tabbladen: bij de commerciële / operationele reserve (onvoorzien) is een lagere waarde rood"""
+    import zipfile
+    from lxml import etree
+    from pptx import Presentation
+    with zipfile.ZipFile(SJABLOON) as z:
+        ch = [z.read(n).decode('utf-8') for n in z.namelist() if re.match(r'xl/charts/chart\d+\.xml$', n)]
+    import html
+    asf = lambda x: [html.unescape(f) for f in re.findall(r'<c:valAx>.*?<c:numFmt formatCode="([^"]*)"', x, re.S)]
+    dash = [asf(c) for c in ch if 'g_vsw_kwartaal' in c or 'g_voorfinanciering' in c]
+    heel = [f for c in ch for f in asf(c) if '"0"M"' in f.split(';')[0]]
+    p = Presentation(PPTX)
+    dia = {sh.name: asf(etree.tostring(sh.chart._chartSpace).decode()) for sl in p.slides for sh in sl.shapes
+           if sh.has_chart and sh.name in ('CF_GRAFIEK', 'VS_GRAFIEK', 'SC_GRAFIEK')}
+    goed = lambda fs: fs and all('0.0"M"' in f.split(';')[0] and '0.0"M"' in f.split(';')[1] for f in fs[:1])
+    ok('grafieken in € mln: waarde-as met één decimaal (Dashboard cashflow en scenario\'s, dia\'s CF, VS en SC)',
+       len(dash) == 2 and all(goed(f) for f in dash) and not heel and len(dia) == 3 and all(goed(f) for f in dia.values()),
+       'Dashboard %s · dia %s · nog hele miljoenen: %d' % ([f[:1] for f in dash], {k: v[:1] for k, v in dia.items()}, len(heel)))
+    import openpyxl
+    wb = openpyxl.load_workbook(SJABLOON)
+    regels = {}
+    for blad in ('2. Ontw PEW', '2B. Ontw PEW'):
+        ws = wb[blad]
+        regels[blad] = [(str(cf.sqref), r.formula[0], r.dxf.font.color.rgb if r.dxf and r.dxf.font and r.dxf.font.color else None)
+                        for cf in ws.conditional_formatting for r in cf.rules if r.formula and 'reserve' in r.formula[0]]
+    lab = wb['2. Ontw PEW']['C17'].value or ''
+    ok('PEW-tabbladen: commerciële / operationele reserve lager = rood, hoger = groen (andere kosten: meer = rood)',
+       'reserve' in lab.lower() and all(len(v) == 2 and any(f.startswith('IF(') and '<-0.5' in f.split(',')[-2] and kl.endswith('B91C1C')
+                                                            for _, f, kl in v) for v in regels.values()),
+       '%r · %s' % (lab, {k: [(q, kl) for q, _, kl in v] for k, v in regels.items()}))
+
+
 def t_zonder_prijslijst():
     """leeg sjabloon, vroeg in het project: alleen de SKO, het aantal, een termijnschema en een planning (geen
     prijslijst): de aansluiting sluit (PEW = SKO, geen tegenboeking) en de omzet komt in de cashflow"""
@@ -1706,6 +1739,7 @@ def main():
     print('== 6 PowerPoint-sjabloon')
     t_pptx()
     t_palet_werkbestand()
+    t_as_en_reserve()
     t_gedeelde_formules()
     t_zonder_prijslijst()
     t_sko_invoer()

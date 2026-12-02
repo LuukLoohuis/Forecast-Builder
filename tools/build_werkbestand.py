@@ -1178,10 +1178,14 @@ def main():
                 dst.parts[naam] = etree.tostring(t, xml_declaration=True, encoding='UTF-8', standalone=True)
     assert n_op == 2, n_op
     # alle grafieken: vorige prognose geel, scenario rood, eigen kleuren per woningtype
-    n_lijn = n_type = n_raster = 0
+    n_lijn = n_type = n_raster = n_as = 0
     for naam in [n for n in dst.parts if n.startswith('xl/charts/chart') and n.endswith('.xml')]:
         t = etree.fromstring(dst.parts[naam])
         a_, b_ = pptx_v22.lijnkleuren(t), pptx_v22.typekleuren(t)
+        n_d = pptx_v22.as_decimaal(t)                   # as in € mln met één decimaal (geen twee keer −€1M)
+        if n_d:
+            n_as += n_d
+            dst.parts[naam] = etree.tostring(t, xml_declaration=True, encoding='UTF-8', standalone=True)
         if pptx_v22.bt_rasterlijnen(t):                 # bouwtermijnen: kwartaallijnen duidelijker
             n_raster += 1
             assert pptx_v22.fee_gerealiseerd_reeks(t, '[0]!g_bt_frea') == 1, naam     # ontvangen fees donkergrijs
@@ -1191,6 +1195,7 @@ def main():
             dst.parts[naam] = etree.tostring(t, xml_declaration=True, encoding='UTF-8', standalone=True)
     assert n_lijn >= 3 and n_type >= 30, (n_lijn, n_type)
     assert n_raster == 1, n_raster
+    assert n_as >= 3, n_as                              # cashflow (Dashboard), band en scenario's
     note('Kleuren: %d lijnen (vorige prognose / scenario), %d typereeksen' % (n_lijn, n_type))
     # als laatste: doorgetrokken formules als gedeelde formule opslaan (zoals Excel dat zelf doet): minder XML, dus een
     # kleiner bestand dat sneller opent. Controle per blad: weer uitgeschreven zijn alle formules letterlijk gelijk.

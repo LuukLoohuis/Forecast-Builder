@@ -537,7 +537,8 @@ def maak_pew(wb, inhoud, pw):
     for r in chk:
         for c in ['C'] + kols[:ih + 1]:
             cell(ws, '%s%d' % (c, r), None, F_HELP, None, '#,##0.0;-#,##0.0;"OK"' if c != 'C' else None)
-    # delta's overal huidig − vorig en huidig − FD (+ = meer): rood = ongunstig (meer kosten, minder opbrengsten),
+    # delta's overal huidig − vorig en huidig − FD (+ = meer): rood = ongunstig (meer kosten, minder opbrengsten, minder
+    # commerciële / operationele reserve),
     # groen = gunstig (minder kosten, meer opbrengsten)
     groen, rood = Font(color='FF15803D', bold=True), Font(color='FFB91C1C', bold=True)
     if delta:
@@ -547,8 +548,7 @@ def maak_pew(wb, inhoud, pw):
                 if b:
                     ws['%s%d' % (c, r)] = '=%s%d-%s%d' % (kols[ih], r, b, r)
         d1, d2 = delta[0], delta[-1]
-        ws.conditional_formatting.add('%s%d:%s%d' % (d1, r1, d2, tk), CellIsRule(operator='greaterThan', formula=['0.5'], font=rood))
-        ws.conditional_formatting.add('%s%d:%s%d' % (d1, r1, d2, tk), CellIsRule(operator='lessThan', formula=['-0.5'], font=groen))
+        kosten_delta_kleuren(ws, d1, d2, r1, tk)          # reserve (onvoorzien): lager = rood
         ws.conditional_formatting.add('%s%d:%s%d' % (d1, ro[0], d2, to), CellIsRule(operator='greaterThan', formula=['0.5'], font=groen))
         ws.conditional_formatting.add('%s%d:%s%d' % (d1, ro[0], d2, to), CellIsRule(operator='lessThan', formula=['-0.5'], font=rood))
     h = pw['huidig']
@@ -584,6 +584,19 @@ def maak_pew(wb, inhoud, pw):
     ws.add_chart(ch, '%s%d' % (L(ci(toel) + 2), kop - 1))
     ws.freeze_panes = 'D%d' % (kop + 1)
     return extra
+
+
+def kosten_delta_kleuren(ws, k1, k2, r1, r2):
+    """delta's van de kosten (kolommen k1..k2, rijen r1..r2): meer kosten = rood, minder = groen; bij de commerciële /
+    operationele reserve (onvoorzien) andersom, want een lagere reserve is ongunstig (op het label in kolom C)"""
+    groen, rood = Font(color='FF15803D', bold=True), Font(color='FFB91C1C', bold=True)
+    c = '%s%d' % (k1, r1)
+    lab = '$C%d' % r1
+    reserve = ('OR(AND(ISNUMBER(SEARCH("reserve",{l})),OR(ISNUMBER(SEARCH("commerci",{l})),ISNUMBER(SEARCH("operation",{l})))),'
+               'ISNUMBER(SEARCH("onvoorzien",{l})))').format(l=lab)
+    rng = '%s%d:%s%d' % (k1, r1, k2, r2)
+    ws.conditional_formatting.add(rng, FormulaRule(formula=['IF(%s,%s<-0.5,%s>0.5)' % (reserve, c, c)], font=rood))
+    ws.conditional_formatting.add(rng, FormulaRule(formula=['IF(%s,%s>0.5,%s<-0.5)' % (reserve, c, c)], font=groen))
 
 
 def resultaat_band(ws, res, kols, delta, vorig, huidig, fd):
@@ -631,7 +644,7 @@ def resultaat_band(ws, res, kols, delta, vorig, huidig, fd):
     if delta and res:
         cel = ws['C%d' % (res[-1] + 1)]
         if cel.value in (None, ''):
-            cel.value = "delta = huidig − vorig / huidig − FD · rood = ongunstig (meer kosten, minder opbrengsten of resultaat) · groen = gunstig · pp = procentpunt"
+            cel.value = "delta = huidig − vorig / huidig − FD · rood = ongunstig (meer kosten, minder opbrengsten of resultaat; bij de reserve/onvoorzien: minder) · groen = gunstig · pp = procentpunt"
             cel.font = F_HELP
 
 
@@ -695,8 +708,7 @@ def maak_pew_b(wb, pw, inhoud=None):
     cell(ws, 'C%d' % (pct + 2), '=IF(COUNT(F%d:G%d)=0,"A en B zijn nog niet ingevuld",IF(SUMPRODUCT(--(ABS(N(+L%d:L%d))>0.5))=0,'
                                 '"Controle A + B = huidig: OK","LET OP: A + B wijkt af van huidig (kolom L)"))' % (r1, to, r1, to), F_HELP)
     groen, rood = Font(color='FF15803D', bold=True), Font(color='FFB91C1C', bold=True)
-    ws.conditional_formatting.add('J%d:K%d' % (r1, tk), CellIsRule(operator='greaterThan', formula=['0.5'], font=rood))
-    ws.conditional_formatting.add('J%d:K%d' % (r1, tk), CellIsRule(operator='lessThan', formula=['-0.5'], font=groen))
+    kosten_delta_kleuren(ws, 'J', 'K', r1, tk)            # reserve (onvoorzien): lager = rood
     ws.conditional_formatting.add('J%d:K%d' % (ro[0], to), CellIsRule(operator='greaterThan', formula=['0.5'], font=groen))
     ws.conditional_formatting.add('J%d:K%d' % (ro[0], to), CellIsRule(operator='lessThan', formula=['-0.5'], font=rood))
     ws.conditional_formatting.add('L%d:L%d' % (r1, to), CellIsRule(operator='notBetween', formula=['-0.5', '0.5'], font=rood))

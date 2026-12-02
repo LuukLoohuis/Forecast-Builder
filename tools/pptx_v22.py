@@ -312,6 +312,22 @@ def daeb_lijn(cs):
     return n
 
 
+def as_decimaal(cs):
+    """waarde-as in € mln met één decimaal (€0,5M, −€1,0M) in plaats van hele miljoenen: bij een stap van 0,5 of 0,2
+    staan er dan geen dubbele labels (twee keer −€1M). Nul blijft €0M. Geeft het aantal aangepaste assen."""
+    n = 0
+    for nf in cs.iter(C + 'numFmt'):
+        f = nf.get('formatCode', '')
+        if nf.getparent().tag != C + 'valAx' or '"€"0"M"' not in f:
+            continue
+        delen = f.split(';')
+        delen[:2] = [d.replace('0"M"', '0.0"M"') for d in delen[:2]]
+        nf.set('formatCode', ';'.join(delen))
+        nf.set('sourceLinked', '0')
+        n += 1
+    return n
+
+
 def bt_rasterlijnen(cs):
     """bouwtermijnen: kwartaallijnen (minor) en jaarlijnen (major) van de waarde-as duidelijker, zodat je per balkje het
     kwartaal afleest. Alleen grafieken met kwartaallijnen (minorGridlines). Geeft het aantal assen terug."""
@@ -620,6 +636,8 @@ def palet_en_letters(p):
                     assert daeb_lijn(cs) >= 1, shp.name
                 lijnkleuren(cs)
                 typekleuren(cs)
+                if shp.name in ('CF_GRAFIEK', 'VS_GRAFIEK', 'SC_GRAFIEK'):     # as in € mln met één decimaal
+                    assert as_decimaal(cs) == 1, shp.name
                 if shp.name == 'BT_GRAFIEK':
                     assert bt_rasterlijnen(cs) == 1, shp.name
                     # gerealiseerde fees: donkergrijze balk (gegevensblad kolom DQ = tab PowerPoint kolom EQ)
