@@ -296,13 +296,16 @@ def kosten(sh: Sheet, oz: dict, st: dict, sjabloon: list, styles, log):
 #  Aansluiting opbrengsten: te boeken in SAP, per SAP-nummer en kostendrager (uit de kolom Corr)
 # ================================================================================================
 
+# zonnepanelen (btw-vrij): eigen boekingsregel; SAP-nummer en kostendrager vul je zelf in bij de koppeling
 SAP_KOPPELING = {'grond + ontwikkelkosten': (9010, None), 'aanneemsom': (9000, None), 'kao opties': (9000, 5230),
-                 'kopersmeerwerk': (9200, 5250), 'kadastrale kosten': (9030, None), 'aanvullende rente': (9110, None)}
+                 'kopersmeerwerk': (9200, 5250), 'kadastrale kosten': (9030, None), 'aanvullende rente': (9110, None),
+                 'zonnepanelen': (None, None)}
 SAP_REGEL = {'Grond + ontwikkelkosten': 'Grond + Ontwikkelkosten', 'Aanneemsom': 'Aanneemsom', 'KAO-opties': 'KAO opties',
              'Meer-/minderwerk kopers': 'Kopersmeerwerk', 'Kadastrale kosten': 'Kadastrale kosten',
-             'Aanvullende rente': 'Aanvullende rente'}       # boekingsregel -> regel in de koppeling
+             'Aanvullende rente': 'Aanvullende rente', 'Zonnepanelen': 'Zonnepanelen'}    # boekingsregel -> regel in de koppeling
 SAP_BOEKING = [('Grond + ontwikkelkosten', 9010, None), ('Aanneemsom', 9000, None), ('KAO-opties', 9000, 5230),
-               ('Meer-/minderwerk kopers', 9200, 5250), ('Kadastrale kosten', 9030, None), ('Aanvullende rente', 9110, None)]
+               ('Meer-/minderwerk kopers', 9200, 5250), ('Kadastrale kosten', 9030, None), ('Aanvullende rente', 9110, None),
+               ('Zonnepanelen', None, None)]
 
 
 def sap_opzet(oz):
@@ -313,10 +316,16 @@ def sap_opzet(oz):
         for _, lab in b['regels']:
             if lab not in regels:
                 regels.append(lab)
-    s0 = oz['aansluiting_max'] + 3
+    # standaard-FO: vaste plek (P_SAP), zodat FO overnemen (op celadres) de koppeling op dezelfde rijen vindt
+    if oz.get('standaard'):
+        import standaard_fo as S_
+        s0 = S_.P_SAP + 1
+    else:
+        s0 = oz['aansluiting_max'] + 3
     b1 = s0 + 2
     bn = b1 + len(SAP_BOEKING) - 1
-    k0 = bn + 4
+    k0 = b1 + 9                     # koppeling op een vaste rij (sinds Zonnepanelen geen lege rij erboven)
+    assert bn + 2 < k0, (bn, k0)
     m1, mn = k0 + 2, k0 + 1 + len(regels)
     d0 = mn + 2
     d1 = d0 + 2
@@ -350,7 +359,9 @@ def aansluiting(sh: Sheet, oz: dict, st: dict, sjabloon: list, log):
         else:
             z('B%d' % r, nr, st['invoer'])
             z('C%d' % r, kd, st['invoer'])
-        z('D%d' % r, '=SUMPRODUCT((%s&""=B%d&"")*(%s&""=C%d&"")*%s)' % (rng('B'), r, rng('C'), r, rng('D')), st['getal_tot'])
+        # zonder SAP-nummer (bv. Zonnepanelen voordat je het nummer invult) 0: het bedrag staat dan bij 'Niet toegewezen'
+        z('D%d' % r, '=IF(B%d&""="",0,SUMPRODUCT((%s&""=B%d&"")*(%s&""=C%d&"")*%s))' % (r, rng('B'), r, rng('C'), r, rng('D')),
+          st['getal_tot'])
     r = L_['open']
     z('A%d' % r, 'Niet toegewezen (geen of een ander SAP-nummer)', st['tekst'])
     z('D%d' % r, '=ROUND(D%d-SUM(D%d:D%d),2)' % (r + 1, L_['b1'], L_['bn']), st['getal'])

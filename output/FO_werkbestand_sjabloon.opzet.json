@@ -1308,6 +1308,10 @@
      [
       85,
       "Opbrengsten parkeren"
+     ],
+     [
+      86,
+      "Zonnepanelen"
      ]
     ]
    },
@@ -1359,6 +1363,10 @@
      [
       100,
       "Opbrengsten parkeren"
+     ],
+     [
+      101,
+      "Zonnepanelen"
      ]
     ]
    },
@@ -1410,6 +1418,10 @@
      [
       115,
       "Opbrengsten parkeren"
+     ],
+     [
+      116,
+      "Zonnepanelen"
      ]
     ]
    },
@@ -1461,6 +1473,10 @@
      [
       130,
       "Opbrengsten parkeren"
+     ],
+     [
+      131,
+      "Zonnepanelen"
      ]
     ]
    },
@@ -1512,6 +1528,10 @@
      [
       145,
       "Opbrengsten parkeren"
+     ],
+     [
+      146,
+      "Zonnepanelen"
      ]
     ]
    },
@@ -1563,11 +1583,15 @@
      [
       160,
       "Opbrengsten parkeren"
+     ],
+     [
+      161,
+      "Zonnepanelen"
      ]
     ]
    }
   ],
-  "aansluiting_max": 161,
+  "aansluiting_max": 162,
   "prijslijst": null,
   "ingevoegd": []
  },

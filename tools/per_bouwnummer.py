@@ -31,12 +31,12 @@ A_N = 'S'                                                                    # h
 # blok C: rij 45..64 = overzicht planning 1..20
 C_KOP, C1 = 44, 45
 
-# Bouwnummers: kolommen W.. (de prijslijst-kolommen A..V blijven)
-BN = {'verdeling': 'W', 'planning': 'X', 'verkocht': 'Y', 'transport': 'Z', 'v_idx': 'AA', 't_idx': 'AB', 's_idx': 'AC',
-      'o_idx': 'AD', 'n': 'AE', 'kmw25': 'AF', 'kmw75': 'AG', 'melding': 'AH'}
-BN_PLAN1 = 35                             # AI: plan-kwartaal termijn 1 .. (10 kolommen)
+# Bouwnummers: kolommen X.. (de prijslijst-kolommen A..W blijven; T = zonnepanelen)
+BN = {'verdeling': 'X', 'planning': 'Y', 'verkocht': 'Z', 'transport': 'AA', 'v_idx': 'AB', 't_idx': 'AC', 's_idx': 'AD',
+      'o_idx': 'AE', 'n': 'AF', 'kmw25': 'AG', 'kmw75': 'AH', 'melding': 'AI'}
+BN_PLAN1 = 36                             # AJ: plan-kwartaal termijn 1 .. (10 kolommen)
 BN_FACT1 = BN_PLAN1 + NJ                  # factuurkwartaal (max plan, transport)
-BN_EUR1 = BN_FACT1 + NJ                   # bedrag (aanneemsom + KAO) x %
+BN_EUR1 = BN_FACT1 + NJ                   # bedrag (aanneemsom + KAO + zonnepanelen) x %
 BN_LAATST = BN_EUR1 + NJ - 1
 
 GEEL = PatternFill('solid', fgColor='FFFFF2CC')
@@ -163,7 +163,7 @@ def maak_planning(ws, bn, bn1, bnn, status_kol='I', von_kol='M', grond_kol='K', 
 
 
 def maak_bouwnummer_kolommen(ws, bn1, bnn, nu='$U$2', status_kol='I', grond_kol='K', aanneem_kol='L', kao_kol='N',
-                             pl=SH_PL):
+                             pl=SH_PL, zp_kol='T'):
     """invoer- en hulpkolommen op Bouwnummers (rij bn1..bnn); kop op rij bn1 - 1"""
     kr = bn1 - 1
     P = "'%s'!" % pl
@@ -215,7 +215,9 @@ def maak_bouwnummer_kolommen(ws, bn1, bnn, nu='$U$2', status_kol='I', grond_kol=
             pct = 'INDEX(CHOOSE(MAX(1,N(%s)),%s$%s$%d:$%s$%d,%s$%s$%d:$%s$%d,%s$%s$%d:$%s$%d),%d)' % (
                 b('verdeling'), P, A_PCT[1], A1, A_PCT[1], A1 + NJ - 1, P, A_PCT[2], A1, A_PCT[2], A1 + NJ - 1,
                 P, A_PCT[3], A1, A_PCT[3], A1 + NJ - 1, j)
-            zet(ws, '%s%d' % (ec, r), '=IF(%s%d="",0,(N(%s%d)+N(%s%d))*N(%s))' % (pc, r, aanneem_kol, r, kao_kol, r, pct), FK, None, NUM)
+            # zonnepanelen (btw-vrij) lopen mee met de bouwtermijnen
+            zet(ws, '%s%d' % (ec, r), '=IF(%s%d="",0,(N(%s%d)+N(%s%d)+N(%s%d))*N(%s))' % (pc, r, aanneem_kol, r, kao_kol, r, zp_kol, r, pct),
+                FK, None, NUM)
     rood = Font(bold=True, color='FFB91C1C')
     ws.conditional_formatting.add('%s%d:%s%d' % (BN['melding'], bn1, BN['melding'], bnn),
                                   FormulaRule(formula=['LEN(%s%d)>0' % (BN['melding'], bn1)], font=rood))
@@ -265,7 +267,7 @@ def pas_toe(wb, S):
     P['C%d' % S.P_TYPE1] = '*'
     a = S.p_aans(1)
     rng = lambda c: "%s!$%s$%d:$%s$%d" % (bn, c, b1, c, bn_)
-    som_aanneem = 'SUM(%s)+SUM(%s)' % (rng('L'), rng('N'))
+    som_aanneem = 'SUM(%s)+SUM(%s)+SUM(%s)' % (rng('L'), rng('N'), rng('T'))       # incl. zonnepanelen (T)
     for j in range(1, NJ + 1):
         r = a + 1 + j
         P['%s%d' % (S.P_TERM_NAAM, r)] = 'Termijn %d' % j

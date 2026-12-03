@@ -621,12 +621,54 @@ Public Sub FOOvernemenTest(ByVal pad As String)
     ThisWorkbook.Worksheets(SH_START).Range("B4").Value = FOOvernemenUit(pad)
 End Sub
 
+Private Sub KolommenOpKop(ByVal ws As Worksheet, ByVal wo As Worksheet, ByVal kr As Long, ByRef kaart() As Long)
+    ' per kolom van dit sjabloon de kolom in het andere bestand met dezelfde kop op rij kr (kleine letters, het deel vóór
+    ' " ("); geen gelijke kop: 0, dan wordt die kolom niet overgenomen
+    Dim n As Long, no As Long, i As Long, j As Long, k As String
+    n = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    no = wo.UsedRange.Column + wo.UsedRange.Columns.Count - 1
+    If n < 1 Then n = 1
+    ReDim kaart(1 To n)
+    For i = 1 To n
+        k = KopSleutel(ws.Cells(kr, i).Value)
+        If Len(k) > 0 Then
+            For j = 1 To no
+                If KopSleutel(wo.Cells(kr, j).Value) = k Then
+                    kaart(i) = j
+                    Exit For
+                End If
+            Next j
+        End If
+    Next i
+End Sub
+
+Private Function KopSleutel(ByVal v As Variant) As String
+    Dim t As String, p As Long
+    If IsError(v) Then Exit Function
+    t = LCase$(Trim$(CStr(v)))
+    p = InStr(t, " (")
+    If p > 0 Then t = Trim$(Left$(t, p - 1))
+    KopSleutel = t
+End Function
+
+Private Function OudeCel(ByVal wo As Worksheet, ByVal c As Range, ByVal opKop As Boolean, kaart() As Long) As Range
+    ' de cel in het andere bestand die bij c hoort: hetzelfde adres, of (Bouwnummers, onder de kop) de kolom met dezelfde kop
+    If Not opKop Then
+        Set OudeCel = wo.Range(c.Address)
+    ElseIf c.Row <= P_BN1 - 1 Then
+        Set OudeCel = wo.Range(c.Address)
+    ElseIf c.Column <= UBound(kaart) Then
+        If kaart(c.Column) > 0 Then Set OudeCel = wo.Cells(c.Row, kaart(c.Column))
+    End If
+End Function
+
 Private Function FOOvernemenUit(ByVal pad As String) As String
     ' per tabblad dat in beide bestanden staat: exports (FO - vorig/huidig/actuals, Prijslijst dump, Behind the scens) helemaal,
     ' overige tabbladen alleen de invoercellen (gele vulling); een standaardformule in dit sjabloon blijft staan tenzij het
     ' andere bestand er een waarde of eigen formule heeft
     Dim wbO As Workbook, ws As Worksheet, wo As Worksheet, c As Range, co As Range, lg As String, n As Long, zelf As Boolean
     Dim wb As Workbook, rekenmodus As Long, export As Boolean, geel As Long, h As Long, mist As String
+    Dim opKop As Boolean, kaart() As Long
     geel = RGB(255, 242, 204)
     On Error GoTo Fout
     Application.ScreenUpdating = False
@@ -676,11 +718,18 @@ Private Function FOOvernemenUit(ByVal pad As String) As String
                     If ws.Name = "FO - vorig" Or ws.Name = "FO - huidig" Then HulpBijwerken ws, HulpKolommen(ws.Name), 17, LaatsteRij(ws, 21)
                     If ws.Name = "FO - actuals" Then HulpBijwerken ws, HulpKolommen(ws.Name), 2, LaatsteRij(ws, 16)
                 Else
+                    ' Bouwnummers: kolommen op hun kop koppelen (er kan een kolom bij zijn gekomen, zoals Zonnepanelen)
+                    opKop = (ws.Name = "Bouwnummers")
+                    If opKop Then KolommenOpKop ws, wo, P_BN1 - 1, kaart
                     For Each c In ws.UsedRange.Cells
                         If c.Interior.Color = geel And c.MergeArea.Cells(1, 1).Address = c.Address Then
-                            Set co = wo.Range(c.Address)
-                            If co.HasFormula Then
-                                If Not c.HasFormula Then c.Formula = co.Formula: n = n + 1
+                            Set co = OudeCel(wo, c, opKop, kaart)
+                            If co Is Nothing Then
+                                ' geen kolom met deze kop in het andere bestand: de cel blijft zoals in dit sjabloon
+                            ElseIf co.HasFormula Then
+                                ' een eigen formule alleen uit een invoercel (geel); een standaardformule van een oudere
+                                ' versie (bv. een totaal dat nu een invoerregel is) niet
+                                If Not c.HasFormula And co.Interior.Color = geel Then c.Formula = co.Formula: n = n + 1
                             ElseIf IsEmpty(co.Value) Then
                                 If Not c.HasFormula And Not IsEmpty(c.Value) Then c.MergeArea.ClearContents
                             ElseIf Not IsError(co.Value) Then
@@ -690,8 +739,9 @@ Private Function FOOvernemenUit(ByVal pad As String) As String
                         ElseIf c.HasFormula And c.MergeArea.Cells(1, 1).Address = c.Address Then
                             ' een getal waar dit sjabloon een formule heeft (bv. planning die Oud FO inlezen of de gebruiker
                             ' heeft ingevuld): overnemen; tekst (koppen, notities) niet
-                            Set co = wo.Range(c.Address)
-                            If Not co.HasFormula Then
+                            Set co = OudeCel(wo, c, opKop, kaart)
+                            If co Is Nothing Then
+                            ElseIf Not co.HasFormula Then
                                 If VarType(co.Value) = vbDouble Or VarType(co.Value) = vbInteger Or VarType(co.Value) = vbLong _
                                    Or VarType(co.Value) = vbCurrency Then c.Value = co.Value: n = n + 1
                             End If
@@ -1159,7 +1209,7 @@ Private Function OmzettenOudFO(ByVal wbO As Workbook) As String
                 If Len(Tk(ws.Cells(r, 1).Value)) > 0 And nBn < P_BNN - P_BN1 + 1 Then
                     nBn = nBn + 1: bn(nBn) = r
                     wBn.Cells(P_BN1 + nBn - 1, 1).Value = ws.Cells(r, 1).Value
-                    For Each x In Array("termijnen / blok|2", "type|3", "kadastrale kosten|10", "bouwrente|17", "aanvullende rente|18", "korting|19")
+                    For Each x In Array("termijnen / blok|2", "type|3", "kadastrale kosten|10", "bouwrente|17", "aanvullende rente|18", "korting|19", "zonnepanelen|20")
                         c = KolNaam(ws, kopP, CStr(Split(x, "|")(0)))
                         If c > 0 Then wBn.Cells(P_BN1 + nBn - 1, CLng(Split(x, "|")(1))).Value = ws.Cells(r, c).Value
                     Next x
@@ -1869,7 +1919,7 @@ Public Sub WeergaveBijwerken()
         With ThisWorkbook.Worksheets(SH_AANSL)
             .Rows(P_TYPE1 + k - 1).Hidden = leeg
             .Rows(P_OVZ1 + k - 1).Hidden = leeg
-            .Range(.Rows(P_AANS1 + P_BLOK * (k - 1)), .Rows(P_AANS1 + P_BLOK * k - 2)).EntireRow.Hidden = leeg
+            .Range(.Rows(P_AANS1 + P_BLOK * (k - 1)), .Rows(P_AANS1 + P_BLOK * k - 1)).EntireRow.Hidden = leeg
         End With
         r1 = 3 + KBLOK * (k - 1)
         wsK.Range(wsK.Rows(r1 + 2), wsK.Rows(r1 + NTERM + 5)).EntireRow.Hidden = leeg

@@ -109,6 +109,11 @@ ALGEMEEN = [
         ('ABK (% van kosten)', 'CF - kosten, laatste post (Direct doorbelaste projectkosten): methode % van kosten = per kwartaal '
                                'een % van de andere kosten (kolom AY, leeg = PEW van de post / PEW van de andere posten, zoals in '
                                'het oude FO); loopt mee als de andere kosten schuiven. Oud FO inlezen kiest dit zelf.'),
+        ('Zonnepanelen', 'btw-vrij (grond en aanneemsom zijn excl. btw, zonnepanelen tellen zoals gefactureerd). Per bouwnummer '
+                         'in de gele kolom T op Bouwnummers; per woningtype in kolom AA op Aansluiting opbrengsten. Ze lopen mee '
+                         'met de bouwtermijnen (gebruikt: aanneemsom + KAO + zonnepanelen). In de aansluiting per woningtype een '
+                         'eigen regel: SKO zelf invullen, het verschil gaat via Corr naar Te boeken in SAP; het SAP-nummer en de '
+                         'kostendrager vul je in bij de koppeling (regel Zonnepanelen).'),
         ('DAEB-fees', 'CF - opbrengsten, blok Opbrengsten DAEB: per fee-component naam en totaal (handmatig, of gelijk verdeeld '
                       'van start bouw t/m oplevering). Per fee-regel is alles optioneel: een % (bedrag = % x totaal van de '
                       'component, op naam), een kwartaal (bv. 2027 Q3 of actuals) of zelf een bedrag in een kwartaal. Wat niet in '
@@ -135,7 +140,8 @@ ALGEMEEN = [
         ('Oud FO inlezen', 'neemt een FO in de oude opzet over (planning, termijnen, kosten, PEW); daarna de controles op Start.'),
         ('FO overnemen', 'neemt een werkbestand in deze opzet over (bv. van een vorige versie van het sjabloon): de exports en '
                          'alle gele invoercellen en getallen die over een formule zijn gezet (planning); verder blijven de formules van '
-                         'dit sjabloon staan.'),
+                         'dit sjabloon staan. Op Bouwnummers gaan de kolommen op hun kop (een kolom Zonnepanelen komt in de nieuwe '
+                         'kolom T).'),
         ('Meerdere tegelijk', 'FO_overzetten.xlsm (los bestand): kies het nieuwste sjabloon en een of meer werkbestanden; per '
                               'bestand komt er <naam>_nieuw.xlsm naast.'),
         ('Nieuw kwartaal starten', 'de huidige cashflow en planning worden de vorige prognose; FO - huidig gaat naar FO - vorig.'),
@@ -152,8 +158,9 @@ PER_BOUWNUMMER = [
     ('Planning bouwnummers · A', 'tot 3 termijnverdelingen, elk met eigen termijnen (naam en % van aanneemsom + KAO), samen 100%.'),
     ('Planning bouwnummers · B', 'tot 20 planningen: naam, start bouw en oplevering (bv. Q1 2027) en per termijnnummer '
                                  'optioneel kw na start; leeg = gelijk verdeeld tussen start bouw en oplevering.'),
-    ('Bouwnummers', 'per bouwnummer de prijs (uit de Salesforce-dump of zelf invullen) en de keuzes: verdeling (1-3), '
-                    'planning (1-20), verkocht in en transport in (bv. Q2 2027).'),
+    ('Bouwnummers', 'per bouwnummer de prijs (uit de Salesforce-dump of zelf invullen; zonnepanelen btw-vrij in kolom T, '
+                    'die lopen mee met de termijnen) en de keuzes: verdeling (1-3), planning (1-20), verkocht in en transport in '
+                    '(bv. Q2 2027).'),
     ('Verkocht / transport', 'al verkocht of getransporteerd volgens Salesforce = t/m nu; leeg transport = het kwartaal van '
                              'verkoop, niet voor de start bouw van de planning (verkocht maar nog niet getransporteerd: '
                              'huidig kwartaal of start bouw).'),

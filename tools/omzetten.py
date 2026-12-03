@@ -157,7 +157,7 @@ def omzetten(oud, uit, project=None):
             rr = S.P_BN1 + i
             B['A%d' % rr] = pv.cell(r, 1).value
             for naam, col in (('termijnen / blok', 'B'), ('type', 'C'), ('kadastrale kosten', 'J'), ('bouwrente', 'Q'),
-                              ('aanvullende rente', 'R'), ('korting', 'S')):
+                              ('aanvullende rente', 'R'), ('korting', 'S'), ('zonnepanelen', 'T')):
                 if naam in hd:
                     v = pf.cell(r, hd[naam]).value
                     if isinstance(v, str) and v.startswith('='):

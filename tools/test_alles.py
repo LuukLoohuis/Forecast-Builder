@@ -21,6 +21,7 @@ LibreOffice (soffice) en de Python-module uno zijn nodig. Excel zelf wordt niet 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -716,6 +717,110 @@ def t_fo_overnemen(lo, demo):
            tekst(s1, 'C6') == tekst(s2, 'C6') and waarde(s1, 'F8') == waarde(s2, 'F8') and waarde(s1, 'F9') == waarde(s2, 'F9')
            and all(abs(waarde(p1, 'E%d' % r) - waarde(p2, 'E%d' % r)) < 0.01 for r in range(7, 28)),
            '%s / %s · %s' % (tekst(s1, 'C6'), tekst(s2, 'C6'), tekst(s1, 'B4')[:120]))
+    finally:
+        d.close(True)
+
+
+def t_zonnepanelen(doc):
+    """zonnepanelen (btw-vrij): per bouwnummer in Bouwnummers T, per type in Aansluiting AA, eigen regel in de aansluiting,
+    lopen mee met de bouwtermijnen (gebruikt U), grond % zonder zonnepanelen, Corr naar SAP met een eigen SAP-nummer"""
+    p, b, o = (doc.Sheets.getByName(n) for n in ('Aansluiting opbrengsten', 'Bouwnummers', 'CF - opbrengsten'))
+    t, a = S.P_TYPE1, S.p_aans(1)
+    rz = a + 2 + S.P_REGELS.index('Zonnepanelen')
+    tz = a + 2 + len(S.P_REGELS)
+    rijen = [r for r in range(S.P_BN1, S.P_BNN + 1) if waarde(b, '%s%d' % (S.P_BN['wt'], r)) == 1]
+    so = __import__('fo_aanpassingen').sap_opzet(json.load(open(DEMO_WB.replace('.xlsm', '.opzet.json')))['opzet'])
+    rb = so['b1'] + [x[0] for x in __import__('fo_aanpassingen').SAP_BOEKING].index('Zonnepanelen')
+    rk = so['m1'] + so['regels'].index('Zonnepanelen')
+    termijnen = lambda: sum(waarde(o, '%s%d' % (c, S.eu_rij(1, j))) for j in range(1, S.NTERM + 1) for c in S.COLS)
+
+    def stand():
+        doc.calculateAll()
+        return {'aa': waarde(p, 'AA%d' % t), 'u': waarde(p, 'U%d' % t), 'x': waarde(p, 'X%d' % t), 'term': termijnen(),
+                'd': waarde(p, 'D%d' % rz), 'g': waarde(p, 'G%d' % rz), 'j': tekst(p, 'J%d' % tz), 'boek': waarde(p, 'D%d' % rb),
+                'dv': waarde(p, 'B%d' % tz) - waarde(p, 'D%d' % tz),
+                'nr': tekst(p, 'B%d' % rb), 'open': waarde(p, 'D%d' % so['open']),
+                'tot1': waarde(b, '%s%d' % ('U', rijen[0])) if rijen else 0}
+    voor = stand()
+    for r in rijen:
+        b.getCellRangeByName('T%d' % r).setValue(1240)
+    na = stand()
+    n = len(rijen)
+    p.getCellRangeByName('B%d' % rk).setValue(9500)
+    met_nr = stand()
+    p.getCellRangeByName('B%d' % rz).setValue(n * 1240)
+    sko = stand()
+    for r in rijen:
+        b.getCellRangeByName('T%d' % r).setString('')
+    for ref in ('B%d' % rk, 'B%d' % rz):
+        p.getCellRangeByName(ref).setString('')
+    terug = stand()
+    pct = voor['term'] / voor['u'] if voor['u'] else 0
+    ok('zonnepanelen: per type de som van de bouwnummers (btw-vrij, niet /1,21); regel Zonnepanelen = prijslijst; '
+       'lopen mee met de bouwtermijnen; grond % zonder zonnepanelen',
+       n > 0 and abs(na['aa'] - n * 1240) < 0.01 and abs(na['tot1'] - voor['tot1'] - 1240) < 0.01 and abs(na['d'] - n * 1240) < 0.01
+       and abs(na['u'] - voor['u'] - n * 1240) < 0.01 and abs(na['x'] - voor['x']) < 1e-9
+       and voor['term'] > 0 and abs(na['term'] - voor['term'] - n * 1240 * pct) < 1,
+       '%d bouwnummers · AA %.0f · U %.0f -> %.0f · termijnen %.0f -> %.0f · grond %% %.4f -> %.4f'
+       % (n, na['aa'], voor['u'], na['u'], voor['term'], na['term'], voor['x'], na['x']))
+    ok('zonnepanelen: zonder SKO rode FOUT (SKO ≠ prijslijst), Corr naar SAP; zonder SAP-nummer bij Niet toegewezen, '
+       'met nummer 9500 een eigen boeking; SKO ingevuld -> verschil SKO/prijslijst weer als voor',
+       na['j'] == 'FOUT' and abs(na['dv'] - voor['dv'] + n * 1240) < 0.01 and abs(na['g'] - n * 1240) < 0.01 and na['boek'] == 0
+       and abs(na['open'] - voor['open'] - n * 1240) < 0.01 and met_nr['nr'] == '9500' and abs(met_nr['boek'] - n * 1240) < 0.01
+       and abs(met_nr['open'] - voor['open']) < 0.01 and abs(sko['dv'] - voor['dv']) < 0.01 and sko['j'] == voor['j']
+       and abs(sko['g']) < 0.01,
+       'zonder SKO %s, verschil %.0f -> %.0f / Corr %.0f / boeking %.0f / open %.0f · nummer %s boeking %.0f · met SKO %r Corr %.0f'
+       % (na['j'], voor['dv'], na['dv'], na['g'], na['boek'], na['open'], met_nr['nr'], met_nr['boek'], sko['j'], sko['g']))
+    ok('zonnepanelen: terugzetten -> zoals voor', all(abs(terug[k] - voor[k]) < 0.01 for k in ('aa', 'u', 'term', 'boek', 'open')),
+       str({k: (voor[k], terug[k]) for k in ('aa', 'u', 'boek')}))
+
+
+def t_overnemen_zonnepanelen(lo):
+    """FO overnemen uit de vorige versie (commit 4d1435e, zonder kolom Zonnepanelen): Bouwnummers op kolomkop (een kolom die
+    de gebruiker Zonnepanelen noemde -> nieuwe kolom T), de koppeling en de blokken op dezelfde rijen, geen oude
+    totaalformule in de nieuwe invoercel van Zonnepanelen"""
+    from xlsxpkg import Package, Sheet, SST
+    oud = os.path.join(lo.tmp, 'vorige_versie.xlsm')
+    try:
+        with open(oud, 'wb') as f:
+            f.write(subprocess.run(['git', 'show', '4d1435e:output/FO_werkbestand_sjabloon.xlsm'], cwd=ROOT,
+                                   capture_output=True, check=True).stdout)
+    except Exception as e:
+        ok('FO overnemen uit de vorige versie: sjabloon van commit 4d1435e', False, str(e)[:200])
+        return
+    pkg = Package(oud)
+    sst = SST(pkg.x('xl/sharedStrings.xml'))
+    bn = Sheet(pkg.x(pkg.sheet_part('Bouwnummers')), sst)
+    for ref, v in (('Q3', 'Zonnepanelen'), ('A4', 'B1'), ('Q4', 1240), ('R4', 50), ('A5', 'B2'), ('Q5', 1240)):
+        bn.set_value(ref, v)
+    pkg.put(pkg.sheet_part('Bouwnummers'), bn.t)
+    a2 = S.p_aans(2)
+    ao = Sheet(pkg.x(pkg.sheet_part('Aansluiting opbrengsten')), sst)
+    for ref, v in (('B186', 9300), ('%s%d' % (S.P_TERM_NAAM, a2 + 2), 'Start bouw'), ('%s%d' % (S.P_TERM_PCT, a2 + 2), 0.1)):
+        ao.set_value(ref, v)
+    pkg.put(pkg.sheet_part('Aansluiting opbrengsten'), ao.t)
+    sst.finish()
+    pkg.put('xl/sharedStrings.xml', sst.t)
+    pkg.save(oud)
+    kopie = os.path.join(lo.tmp, 'overnemen_zp.xlsm')
+    controleer.testkopie(SJABLOON, kopie)
+    d = lo.open(kopie, macros=True)
+    try:
+        try:
+            lo.macro(d, 'FOOvernemenTest', (oud,))
+        except Exception as e:
+            ok('FO overnemen uit de vorige versie (macro) draait', False, str(e)[:200])
+            return
+        d.calculateAll()
+        b, p = d.Sheets.getByName('Bouwnummers'), d.Sheets.getByName('Aansluiting opbrengsten')
+        rz = S.p_aans(1) + 2 + S.P_REGELS.index('Zonnepanelen')
+        bnr = (tekst(b, 'A4'), waarde(b, 'T4'), waarde(b, 'T5'), tekst(b, 'Q4'), waarde(b, 'R4'), b.getCellRangeByName('U4').getFormula()[:12])
+        aan = (waarde(p, 'B186'), tekst(p, 'B188'), p.getCellRangeByName('B%d' % rz).getFormula(),
+               tekst(p, '%s%d' % (S.P_TERM_NAAM, a2 + 2)), waarde(p, '%s%d' % (S.P_TERM_PCT, a2 + 2)))
+        ok('FO overnemen uit de vorige versie: Bouwnummers op kolomkop (Zonnepanelen -> kolom T, Bouwrente leeg), '
+           'koppeling en blokken op dezelfde rijen, geen oude formule in de invoercel van Zonnepanelen',
+           bnr[:5] == ('B1', 1240, 1240, '', 50) and bnr[5].startswith('=IF(') and aan[0] == 9300 and aan[1] == ''
+           and aan[2] == '' and aan[3] == 'Start bouw' and abs(aan[4] - 0.1) < 1e-9, '%s · %s' % (bnr, aan))
     finally:
         d.close(True)
 
@@ -1804,6 +1909,8 @@ def main():
         t_daeb_pct(lo)
         t_prognose(demo)
         t_pew_leidend(demo)
+        t_zonnepanelen(demo)
+        t_overnemen_zonnepanelen(lo)
         t_scenarios(demo)
         t_daeb100_inlezen(lo)
         t_termijnen_schema(lo)

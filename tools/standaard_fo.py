@@ -157,9 +157,13 @@ SKO = {'naam': 'B', 'cat': 'C', 'aantal': 'D', 'von': 'E', 'vonex': 'F', 'totaal
 P_OVZ1 = 4                               # overzicht per woningtype bovenaan Aansluiting opbrengsten (rij 4..3+NT)
 P_TYPE1 = SKO_TOT + 5                    # rij type (categorie) k = P_TYPE1 + k - 1 (rij 3-9: kaarten bovenaan)
 P_REGELS = ['Grond + Ontwikkelkosten', 'Aanneemsom', 'VON verhogingen', 'KAO opties', 'Korting', 'Kopersmeerwerk',
-            'Kadastrale kosten', 'Bouwrente', 'Aanvullende rente', 'Opbrengsten commercieel', 'Opbrengsten parkeren']
+            'Kadastrale kosten', 'Bouwrente', 'Aanvullende rente', 'Opbrengsten commercieel', 'Opbrengsten parkeren',
+            'Zonnepanelen']                     # zonnepanelen: btw-vrij, lopen mee met de bouwtermijnen
 P_REGELS_HAND = ['VON verhogingen', 'Opbrengsten commercieel', 'Opbrengsten parkeren']   # prijslijst: invullen
-P_BLOK = len(P_REGELS) + 4
+# blok per type: titel, kop, regels, totaal. Vast op 15 rijen (sinds Zonnepanelen zonder lege tussenrij), zodat de blokken
+# en hun invoer (termijnschema, budget, verdeling) op dezelfde rij blijven: FO overnemen kopieert op celadres
+P_BLOK = 15
+assert len(P_REGELS) + 3 == P_BLOK
 P_AANS1 = P_TYPE1 + NT + 24              # na de totaalregel en de grafieken
 
 
@@ -173,7 +177,7 @@ P_BN_KOP = 3                             # kop per bouwnummer op tabblad Bouwnum
 P_BN1, P_BNN = P_BN_KOP + 1, P_BN_KOP + 500
 # per type: kolommen 'uit prijslijst', 'handmatig' (overschrijft), 'gebruikt'
 P_UIT = {'aantal': 'D', 'grond': 'E', 'aanneemsom': 'F', 'kao': 'G', 'kmw': 'H', 'kad': 'I', 'bouwrente': 'J',
-         'rente': 'K', 'korting': 'L', 'von': 'M'}
+         'rente': 'K', 'korting': 'L', 'von': 'M', 'zonnepanelen': 'AA'}        # AA: zonnepanelen, btw-vrij
 P_HAND = {'aantal': 'N', 'grond': 'O', 'aanneemkao': 'P', 'kmw': 'Q', 'kadrente': 'R'}
 P_GEBR = {'aantal': 'S', 'grond': 'T', 'aanneemkao': 'U', 'kmw': 'V', 'kadrente': 'W'}
 P_TERM_NAAM, P_TERM_PCT = 'L', 'M'      # termijnschema naast het aansluitblok
@@ -193,8 +197,8 @@ def rato_vlag(k, j):
     """type j telt mee voor het naar-rato-type k: niet zelf naar rato en in de lijst (leeg = alle)"""
     lijst = 'SUBSTITUTE(Prijslijst!$%s$%d&""," ","")' % (P_RATO_TYPES, p_aans(k) + 7)
     return '(NOT(%s)*OR(%s="",ISNUMBER(SEARCH(";%d;",";"&%s&";"))))' % (rato(j), lijst, j, lijst)
-P_BN = {'wt': 'U', 'type': 'C', 'status': 'I', 'kad': 'J', 'grond': 'K', 'aanneemsom': 'L', 'von': 'M', 'kao': 'N', 'kmw': 'P',
-        'bouwrente': 'Q', 'rente': 'R', 'korting': 'S'}
+P_BN = {'wt': 'V', 'type': 'C', 'status': 'I', 'kad': 'J', 'grond': 'K', 'aanneemsom': 'L', 'von': 'M', 'kao': 'N', 'kmw': 'P',
+        'bouwrente': 'Q', 'rente': 'R', 'korting': 'S', 'zonnepanelen': 'T'}       # T: btw-vrij (geen /1,21)
 
 GEEL = PatternFill('solid', fgColor='FFFFF2CC')
 GRIJS = PatternFill('solid', fgColor='FFF3F4F6')
@@ -1187,15 +1191,17 @@ def maak_prijslijst(ws, wbn=None):
         ws.cell(t1 - 3, cc).fill = DONKER
     for (c1_, c2_), tekst, band in ((('D', 'M'), 'UIT DE PRIJSLIJST (excl. btw)', 'uit'),
                                     (('N', 'R'), 'HANDMATIG · overschrijft, leeg = prijslijst', 'hand'),
-                                    (('S', 'X'), 'GEBRUIKT IN DE CASHFLOW', 'gebr'), (('Y', 'Z'), 'KANS', 'kans')):
+                                    (('S', 'X'), 'GEBRUIKT IN DE CASHFLOW', 'gebr'), (('Y', 'Z'), 'KANS', 'kans'),
+                                    (('AA', 'AA'), 'BTW-VRIJ', 'uit')):
         for cc in range(ci_(c1_), ci_(c2_) + 1):
             ws.cell(t1 - 2, cc).fill = BAND[band]
         zet(ws, '%s%d' % (c1_, t1 - 2), tekst, FW, BAND[band])
     kop = ['Nr', 'Woningtype (naam)', 'Type of blok in prijslijst (bv. A, of 4A;4B, * = alle)', 'Aantal', 'Grond (facturatie)', 'Aanneemsom', 'KAO-opties',
            'Kopersmeerwerk', 'Kadastrale kosten', 'Bouwrente', 'Aanvullende rente', 'Korting', 'VON excl. btw',
            'Aantal', 'Grond', 'Aanneemsom + KAO', 'Kopersmeerwerk', 'Kad. kosten + rente',
-           'Aantal', 'Grond', 'Aanneemsom + KAO', 'Kopersmeerwerk', 'Kad. kosten + rente', 'Grond % · grond / (grond + aanneemsom), excl. KAO',
-           'Kans: grond % (leeg = geen kans)', 'Kans: grond +/- per woning']
+           'Aantal', 'Grond', 'Aanneemsom + KAO + zonnepanelen', 'Kopersmeerwerk', 'Kad. kosten + rente',
+           'Grond % · grond / (grond + aanneemsom), excl. KAO en zonnepanelen',
+           'Kans: grond % (leeg = geen kans)', 'Kans: grond +/- per woning', 'Zonnepanelen (prijslijst)']
     for i, t in enumerate(kop):
         zet(ws, '%s%d' % (L(1 + i), t1 - 1), t, FB, LICHT)
         ws['%s%d' % (L(1 + i), t1 - 1)].alignment = Alignment(wrap_text=True, vertical='center')
@@ -1207,7 +1213,7 @@ def maak_prijslijst(ws, wbn=None):
         zet(ws, 'B%d' % r, None, FB, GEEL)
         zet(ws, 'C%d' % r, None, F, GEEL)
         zet(ws, 'D%d' % r, '=COUNTIF(%s,$A%d)' % (rng(P_BN['wt']), r), F, GRIJS, '0')
-        for x in ('grond', 'aanneemsom', 'kao', 'kmw', 'kad', 'bouwrente', 'rente', 'korting', 'von'):
+        for x in ('grond', 'aanneemsom', 'kao', 'kmw', 'kad', 'bouwrente', 'rente', 'korting', 'von', 'zonnepanelen'):
             zet(ws, '%s%d' % (P_UIT[x], r), '=SUMIF(%s,$A%d,%s)' % (rng(P_BN['wt']), r, rng(P_BN[x])),
                 F, GRIJS, NUM)
         for x in P_HAND.values():
@@ -1219,30 +1225,33 @@ def maak_prijslijst(ws, wbn=None):
         g = lambda h, u, s_=None: ('=IF(%s%d<>"",%s%d,IF(N($D%d)=0,%s,%s))' % (h, r, h, r, r, s_, u) if s_
                                    else '=IF(%s%d<>"",%s%d,%s)' % (h, r, h, r, u))
         kao = 'IF(N($D%d)=0,%s,G%d)' % (r, sko('KAO opties'), r)
+        # zonnepanelen (btw-vrij): uit de prijslijst (AA), zonder prijslijst de SKO; lopen mee met de bouwtermijnen
+        zp = 'IF(N($D%d)=0,%s,AA%d)' % (r, sko('Zonnepanelen'), r)
         sko_rng = lambda c_: '$%s$%d:$%s$%d' % (c_, SKO1, c_, SKO1 + NSKO - 1)
         zet(ws, '%s%d' % (P_GEBR['aantal'], r), g('N', 'D%d' % r, 'SUMIF(%s,$A%d,%s)' % (sko_rng(SKO['cat']), r, sko_rng(SKO['aantal']))),
             FB, WIT, '0')
         zet(ws, '%s%d' % (P_GEBR['grond'], r), g('O', 'E%d' % r, sko('Grond + Ontwikkelkosten')), FB, WIT, NUM)
-        zet(ws, '%s%d' % (P_GEBR['aanneemkao'], r), g('P', 'F%d+G%d' % (r, r), sko('Aanneemsom', 'KAO opties')), FB, WIT, NUM)
+        zet(ws, '%s%d' % (P_GEBR['aanneemkao'], r), '=' + g('P', 'F%d+G%d' % (r, r), sko('Aanneemsom', 'KAO opties'))[1:] + '+' + zp,
+            FB, WIT, NUM)
         zet(ws, '%s%d' % (P_GEBR['kmw'], r), g('Q', 'H%d' % r, sko('Kopersmeerwerk')), FB, WIT, NUM)
         zet(ws, '%s%d' % (P_GEBR['kadrente'], r), g('R', 'I%d+J%d+K%d+L%d' % (r, r, r, r),
                                                     sko('Kadastrale kosten', 'Bouwrente', 'Aanvullende rente', 'Korting')), FB, WIT, NUM)
-        zet(ws, 'X%d' % r, '=IFERROR(T%d/(T%d+U%d-%s),0)' % (r, r, r, kao), FB, WIT, '0.0%')     # excl. KAO
+        zet(ws, 'X%d' % r, '=IFERROR(T%d/(T%d+U%d-%s-%s),0)' % (r, r, r, kao, zp), FB, WIT, '0.0%')     # excl. KAO en zonnepanelen
         zet(ws, 'Y%d' % r, None, FB, GEEL, '0%')
-        zet(ws, 'Z%d' % r, '=IF(Y%d="",0,IFERROR((Y%d-X%d)*(T%d+U%d-%s)/S%d,0))' % (r, r, r, r, r, kao, r), F, WIT, NUM)
+        zet(ws, 'Z%d' % r, '=IF(Y%d="",0,IFERROR((Y%d-X%d)*(T%d+U%d-%s-%s)/S%d,0))' % (r, r, r, r, r, kao, zp, r), F, WIT, NUM)
         # hulp voor de grafiek: SKO en prijslijst per type (uit het aansluitblok)
         zet(ws, 'AB%d' % r, '=SUM(B%d:B%d)' % (a + 2, a + 1 + len(P_REGELS)), FK, None, NUM)
         zet(ws, 'AC%d' % r, '=SUM(D%d:D%d)' % (a + 2, a + 1 + len(P_REGELS)), FK, None, NUM)
-        for cc in range(1, 27):
+        for cc in range(1, 28):
             ws.cell(r, cc).border = Border(bottom=dun)
     zet(ws, 'AB%d' % (t1 - 1), 'SKO', FK)
     zet(ws, 'AC%d' % (t1 - 1), 'Prijslijst', FK)
     zet(ws, 'AB%d' % (t1 - 2), 'hulp voor de grafiek', FK)
     zet(ws, 'B%d' % rij_tot, 'Totaal', FB, LICHT)
-    for c in [L(x) for x in range(4, 24)] + ['Z']:
+    for c in [L(x) for x in range(4, 24)] + ['Z', 'AA']:
         zet(ws, '%s%d' % (c, rij_tot), '=SUM(%s%d:%s%d)' % (c, t1, c, tn) if c not in ('X', 'Z') else None, FB, LICHT,
             '0' if c in ('D', 'N', 'S') else NUM)
-    zet(ws, 'X%d' % rij_tot, '=IFERROR(T%d/(T%d+U%d-G%d),0)' % (rij_tot, rij_tot, rij_tot, rij_tot), FB, LICHT, '0.0%')
+    zet(ws, 'X%d' % rij_tot, '=IFERROR(T%d/(T%d+U%d-G%d-AA%d),0)' % (rij_tot, rij_tot, rij_tot, rij_tot, rij_tot), FB, LICHT, '0.0%')
     for c in ('A', 'C', 'Y', 'Z'):
         ws['%s%d' % (c, rij_tot)].fill = LICHT
     ws.conditional_formatting.add('X%d:X%d' % (t1, tn), DataBarRule(start_type='num', start_value=0, end_type='num',
@@ -1289,7 +1298,7 @@ def maak_prijslijst(ws, wbn=None):
     for cc in range(2, 27):
         ws.cell(P_AANS1 - 2, cc).fill = DONKER
     uit = {'Grond + Ontwikkelkosten': 'E', 'Aanneemsom': 'F', 'KAO opties': 'G', 'Korting': 'L', 'Kopersmeerwerk': 'H',
-           'Kadastrale kosten': 'I', 'Bouwrente': 'J', 'Aanvullende rente': 'K'}
+           'Kadastrale kosten': 'I', 'Bouwrente': 'J', 'Aanvullende rente': 'K', 'Zonnepanelen': 'AA'}
     for k in range(1, NT + 1):
         a = p_aans(k)
         t = P_TYPE1 + k - 1
@@ -1308,7 +1317,7 @@ def maak_prijslijst(ws, wbn=None):
             zet(ws, '%s%d' % (c, a + 1), h, FB, LICHT)
         ws['A%d' % (a + 1)].fill = LICHT
         zet(ws, '%s%d' % (P_TERM_NAAM, a + 1), 'Termijnschema · termijn', FB, LICHT)
-        zet(ws, '%s%d' % (P_TERM_PCT, a + 1), '% (aanneemsom + KAO)', FB, LICHT)
+        zet(ws, '%s%d' % (P_TERM_PCT, a + 1), '% (aanneemsom + KAO + zonnepanelen)', FB, LICHT)
         for i, lab in enumerate(P_REGELS):
             r = a + 2 + i
             zet(ws, 'A%d' % r, lab)
@@ -1331,7 +1340,8 @@ def maak_prijslijst(ws, wbn=None):
             if lab == 'Grond + Ontwikkelkosten':
                 fd = '=IF(N($D%d)=0,T%d,E%d)' % (t, t, t)
             elif lab == 'Aanneemsom':
-                fd = '=IF(N($D%d)=0,U%d-N(B%d),F%d)' % (t, t, a + 2 + P_REGELS.index('KAO opties'), t)
+                fd = '=IF(N($D%d)=0,U%d-N(B%d)-N(B%d),F%d)' % (t, t, a + 2 + P_REGELS.index('KAO opties'),
+                                                               a + 2 + P_REGELS.index('Zonnepanelen'), t)
             elif lab == 'Kopersmeerwerk':
                 fd = '=IF(N($D%d)=0,V%d,H%d)' % (t, t, t)
             elif lab in uit:
@@ -1430,7 +1440,7 @@ def maak_prijslijst(ws, wbn=None):
     for c in range(4, 27):
         ws.column_dimensions[L(c)].width = 13
     ws.column_dimensions[P_TERM_NAAM].width = 44
-    for c in range(4, 27):
+    for c in range(4, 28):
         if L(c) != P_TERM_NAAM:
             ws.column_dimensions[L(c)].width = 14
     navigatie(ws, 'E1', 'H1')
@@ -1438,13 +1448,14 @@ def maak_prijslijst(ws, wbn=None):
     pr = ws
     ws = wbn
     zet(ws, 'A1', 'BOUWNUMMERS · prijslijst per bouwnummer (naslag; de aansluiting per woningtype staat op Aansluiting opbrengsten)', FW, DONKER)
-    for cc in range(2, 23):
+    for cc in range(2, 24):
         ws.cell(1, cc).fill = DONKER
     kb_ = ['Bouwnummer', 'Termijnen / Blok', 'Type', 'SF: Grondkosten start verkoop (incl. Kad)', 'SF: Aanneemsom start verkoop',
            'SF: VON start verkoop', 'SF: Totaal woonwensen in VON', 'SF: Totaal woonwensen in OB', 'SF: Status',
            'Kadastrale kosten', 'Grondkosten start verkoop (facturatie)', 'Aanneemsom start verkoop', 'VON start verkoop',
            'Totaal woonwensen in VON', 'Aanneemsom incl. woonwensen VON', 'Totaal woonwensen in OB', 'Bouwrente',
-           'Aanvullende rente', 'Korting', 'Totaal opbrengsten', 'Woningtype (nr) · automatisch', 'Rij in de dump (hulp)']
+           'Aanvullende rente', 'Korting', 'Zonnepanelen (btw-vrij)', 'Totaal opbrengsten', 'Woningtype (nr) · automatisch',
+           'Rij in de dump (hulp)']
     zet(ws, 'A%d' % (P_BN_KOP - 1), 'PER BOUWNUMMER · bouwnummer en type invullen, de rest komt uit de Salesforce-dump',
         FW, DONKER)
     for i, t in enumerate(kb_):
@@ -1452,10 +1463,10 @@ def maak_prijslijst(ws, wbn=None):
     for r in range(P_BN1, P_BNN + 1):
         zet(ws, 'A%d' % r, None, F, GEEL)
         zet(ws, 'C%d' % r, None, F, GEEL)
-        # één zoekactie per bouwnummer (kolom V: rij in de dump), daarna INDEX per kolom
-        zet(ws, 'V%d' % r, "=IF($A%d=\"\",\"\",IFERROR(MATCH($A%d,'Prijslijst dump'!$A:$A,0),\"\"))" % (r, r), FN, None, '0')
+        # één zoekactie per bouwnummer (kolom W: rij in de dump), daarna INDEX per kolom
+        zet(ws, 'W%d' % r, "=IF($A%d=\"\",\"\",IFERROR(MATCH($A%d,'Prijslijst dump'!$A:$A,0),\"\"))" % (r, r), FN, None, '0')
         for j, c in enumerate('DEFGHI'):
-            zet(ws, '%s%d' % (c, r), "=IF($V%d=\"\",\"\",INDEX('Prijslijst dump'!%s:%s,$V%d))" % (r, L(2 + j), L(2 + j), r),
+            zet(ws, '%s%d' % (c, r), "=IF($W%d=\"\",\"\",INDEX('Prijslijst dump'!%s:%s,$W%d))" % (r, L(2 + j), L(2 + j), r),
                 F, GRIJS)
         zet(ws, 'K%d' % r, '=IFERROR((D%d-J%d)/1.21,"")' % (r, r), F, None, NUM)
         zet(ws, 'L%d' % r, '=IFERROR(E%d/1.21,"")' % r, F, None, NUM)
@@ -1463,20 +1474,20 @@ def maak_prijslijst(ws, wbn=None):
         zet(ws, 'N%d' % r, '=IF(G%d="","",IFERROR(G%d/1.21,-LEFT(G%d,SEARCH("-",G%d)-1)))' % (r, r, r, r), F, None, NUM)
         zet(ws, 'O%d' % r, '=IFERROR(L%d+N%d,"")' % (r, r), F, None, NUM)
         zet(ws, 'P%d' % r, '=IF(H%d="","",IFERROR(H%d/1.21,-LEFT(H%d,SEARCH("-",H%d)-1)/1.21))' % (r, r, r, r), F, None, NUM)
-        for c in 'JQRS':
+        for c in 'JQRST':                # T: zonnepanelen, btw-vrij (bedrag zoals gefactureerd)
             zet(ws, '%s%d' % (c, r), None, F, GEEL, NUM)
-        zet(ws, 'T%d' % r, '=IF($A%d="","",N(J%d)+N(K%d)+N(O%d)+N(P%d)+N(Q%d)+N(R%d))' % (r, r, r, r, r, r, r), F, None, NUM)
+        zet(ws, 'U%d' % r, '=IF($A%d="","",N(J%d)+N(K%d)+N(O%d)+N(P%d)+N(Q%d)+N(R%d)+N(T%d))' % (r, r, r, r, r, r, r, r), F, None, NUM)
         # bij welk woningtype dit bouwnummer hoort (precies één): eerst op de kolom Type, dan op Termijnen / blok, dan '*';
         # bij meerdere passende types het eerste
         sl_ = 'SUBSTITUTE(Prijslijst!$C$%d:$C$%d,"; ",";")' % (P_TYPE1, P_TYPE1 + NT - 1)
         m_ = lambda c: 'MATCH(1,INDEX(($%s%d<>"")*ISNUMBER(SEARCH(";"&$%s%d&";",";"&%s&";")),0),0)' % (c, r, c, r, sl_)
         ex_ = lambda c: 'IF($%s%d="",NA(),MATCH($%s%d&"",INDEX(Prijslijst!$C$%d:$C$%d&"",0),0))' % (c, r, c, r, P_TYPE1, P_TYPE1 + NT - 1)
-        zet(ws, 'U%d' % r, '=IF($A%d="","",IFERROR(%s,IFERROR(%s,IFERROR(%s,IFERROR(%s,IFERROR(MATCH("~*",Prijslijst!$C$%d:$C$%d,0),""))))))'
+        zet(ws, 'V%d' % r, '=IF($A%d="","",IFERROR(%s,IFERROR(%s,IFERROR(%s,IFERROR(%s,IFERROR(MATCH("~*",Prijslijst!$C$%d:$C$%d,0),""))))))'
             % (r, ex_('C'), m_('C'), ex_('B'), m_('B'), P_TYPE1, P_TYPE1 + NT - 1), FB, None, '0')
-    zet(ws, 'U1', '=HYPERLINK("#\'Prijslijst\'!A1","← Aansluiting opbrengsten")', Font(name='Heijmans-Light', size=9, color='FFFFFFFF', underline='single'), DONKER)
+    zet(ws, 'V1', '=HYPERLINK("#\'Prijslijst\'!A1","← Aansluiting opbrengsten")', Font(name='Heijmans-Light', size=9, color='FFFFFFFF', underline='single'), DONKER)
     ws.column_dimensions['A'].width = 14
     ws.column_dimensions['B'].width = 18
-    for c in range(3, 23):
+    for c in range(3, 24):
         ws.column_dimensions[L(c)].width = 14
     ws.freeze_panes = 'B%d' % P_BN1
     ws.sheet_properties.tabColor = '9CA3AF'
@@ -1636,7 +1647,7 @@ def inklappen(wb, types, jaar, verleden_tot):
         for r in [plan_inv(t)] + list(range(plan(t, 1), hb(t) + BLOK - 2)):
             o.row_dimensions[r].hidden = True
         p = wb['Prijslijst']
-        for r in [P_OVZ1 + t - 1, P_TYPE1 + t - 1, KANS + t] + list(range(p_aans(t), p_aans(t) + P_BLOK - 1)):
+        for r in [P_OVZ1 + t - 1, P_TYPE1 + t - 1, KANS + t] + list(range(p_aans(t), p_aans(t) + P_BLOK)):
             (o if r == KANS + t else p).row_dimensions[r].hidden = True
         for r in (vk_rij(t), tt_rij(t)):
             o.row_dimensions[r].hidden = True

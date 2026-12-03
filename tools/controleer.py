@@ -323,9 +323,10 @@ def main():
                                                        o['%s%d' % (ob['status'], r)].value))
     aansl = 'Aansluiting opbrengsten' if 'Aansluiting opbrengsten' in wb.sheetnames else cfg['opzet'].get('aansluiting_blad')
     ao = wb[aansl]
-    r0 = cfg['opzet']['aansluiting_max'] + 5
+    import fo_aanpassingen
+    so = fo_aanpassingen.sap_opzet(cfg['opzet'])
     print('  Te boeken in SAP: ' + ' | '.join('%s/%s %s' % (ao.cell(r, 2).value, ao.cell(r, 3).value or '', round(ao.cell(r, 4).value or 0))
-                                              for r in range(r0, r0 + 6)) + ' | niet toegewezen %s' % ao.cell(r0 + 6, 4).value)
+                                              for r in range(so['b1'], so['bn'] + 1)) + ' | niet toegewezen %s' % ao.cell(so['open'], 4).value)
     fouten_cellen = []
     scenario(wb, cfg)
     for blad in ('Start', 'Invoer', 'Woningtypes', 'Scenario kosten', 'Dashboard', 'Model', '_koppeling', '2. Ontw PEW',
