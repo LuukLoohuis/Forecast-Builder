@@ -970,17 +970,35 @@ def t_scenarios(doc):
               if k.getCellRangeByName('B%d' % r).getFormula().replace(';', ',') == '=IF(B%d="","",B%d)' % (pn, pn))
     hand = next(p for p in range(S.K_POST1, pn) if tekst(k, 'C%d' % p) == 'Handmatig')
     qk = S.QCOLS[12]                     # een prognosekwartaal
-    voor = waarde(k, '%s%d' % (qk, vr))
+    from openpyxl.utils import column_index_from_string as ci_, get_column_letter as L_
+    ko_ = json.load(open(DEMO_WB.replace('.xlsm', '.opzet.json')))['opzet']['kosten']
+    tk_, pk_, ha_ = ko_['totaalkol'], L_(ci_(ko_['status']) + 1), ko_['voorstel_start'] + 1
+    ander = lambda: sum(waarde(k, '%s%d' % (c, ha_)) for c in S.COLS)       # hulprij: andere kosten per kwartaal
+    pct = waarde(k, 'D%d' % pn) / (sum(waarde(k, 'D%d' % p) for p in range(S.K_POST1, pn + 1)) - waarde(k, 'D%d' % pn))
+    voor, verw = waarde(k, '%s%d' % (tk_, vr)), waarde(k, 'E%d' % vr)
+    ok('ABK (% van kosten): het % staat zichtbaar in AY (PEW post / PEW andere posten); totaal = % x alle andere kosten '
+       '(incl. actuals)', abs(waarde(k, '%s%d' % (pk_, pn)) - pct) < 1e-9 and abs(voor - pct * ander()) < 1,
+       '%% %.4f (verwacht %.4f) · totaal %.0f, %% x andere %.0f' % (waarde(k, '%s%d' % (pk_, pn)), pct, voor, pct * ander()))
     oud_h = k.getCellRangeByName('%s%d' % (qk, hand)).getFormula()
     k.getCellRangeByName('%s%d' % (qk, hand)).setValue(waarde(k, '%s%d' % (qk, hand)) + 1000000)
     bereken()
-    na = waarde(k, '%s%d' % (qk, vr))
-    pct = waarde(k, 'D%d' % pn) / (sum(waarde(k, 'D%d' % p) for p in range(S.K_POST1, pn + 1)) - waarde(k, 'D%d' % pn))
-    ok('ABK als %% van de andere kosten (demo): methode %s, +€1 mln op een andere post = +%% x €1 mln ABK' % tekst(k, 'C%d' % pn),
-       tekst(k, 'C%d' % pn) == '% van kosten' and abs((na - voor) - pct * 1000000) < 1,
+    na, qna = waarde(k, '%s%d' % (tk_, vr)), waarde(k, '%s%d' % (qk, vr))
+    ok('ABK als %% van de andere kosten (demo): methode %s, +€1 mln op een andere post = +%% x €1 mln ABK (totaal), '
+       'eigen actuals gelijk' % tekst(k, 'C%d' % pn),
+       tekst(k, 'C%d' % pn) == '% van kosten' and abs((na - voor) - pct * 1000000) < 1 and abs(waarde(k, 'E%d' % vr) - verw) < 1,
        'ABK %.0f -> %.0f (verwacht +%.0f, %.2f%%)' % (voor, na, pct * 1000000, pct * 100))
     k.getCellRangeByName('%s%d' % (qk, hand)).setFormula(oud_h)
+    pf_ = k.getCellRangeByName('%s%d' % (pk_, pn)).getFormula()
+    k.getCellRangeByName('%s%d' % (pk_, pn)).setValue(0.06)
     bereken()
+    vast = waarde(k, '%s%d' % (tk_, vr)), 0.06 * ander()
+    k.getCellRangeByName('%s%d' % (pk_, pn)).setString('')
+    bereken()
+    leeg = waarde(k, '%s%d' % (tk_, vr)), pct * ander()
+    k.getCellRangeByName('%s%d' % (pk_, pn)).setFormula(pf_)
+    bereken()
+    ok('ABK: getypt 6% -> totaal 6% x de andere kosten; leeg -> weer het PEW-%', abs(vast[0] - vast[1]) < 1 and abs(leeg[0] - leeg[1]) < 1,
+       '6%%: %.0f / %.0f · leeg: %.0f / %.0f' % (vast + leeg))
     # verkoop vóór het kwartaal van de prijslijstexport telt niet mee
     c1 = p.getCellRangeByName('C1').getFormula()
     p.getCellRangeByName('C1').setFormula('=DATE(2026;11;4)')

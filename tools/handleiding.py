@@ -106,9 +106,12 @@ ALGEMEEN = [
                       'en kosten volgen die types (zoals parkeren in het oude FO).'),
         ('Parkeren / commercieel', 'CF - opbrengsten, Overige opbrengsten, kolom C: grond + bouwtermijnen (volgt transport en '
                                    'bouw van alle woningtypes), bouwtermijnen (alleen de bouw) of handmatig (de gele regel eronder).'),
-        ('ABK (% van kosten)', 'CF - kosten, laatste post (Direct doorbelaste projectkosten): methode % van kosten = per kwartaal '
-                               'een % van de andere kosten (kolom AY, leeg = PEW van de post / PEW van de andere posten, zoals in '
-                               'het oude FO); loopt mee als de andere kosten schuiven. Oud FO inlezen kiest dit zelf.'),
+        ('ABK (% van kosten)', 'CF - kosten, laatste post (Direct doorbelaste projectkosten): methode % van kosten. Het % staat '
+                               'in kolom AY: standaard PEW van de post / PEW van de andere posten (loopt mee met de PEW); een '
+                               'getypt % gaat voor, leeg maken = weer automatisch. Totaal van de post = % x alle andere kosten, '
+                               'inclusief hun actuals. De eigen actuals (SAP) blijven staan; de rest gaat naar de komende '
+                               'kwartalen naar rato van de andere kosten (loopt mee als die schuiven). Een zelf ingevuld bedrag '
+                               'in een kwartaal gaat voor. Oud FO inlezen kiest deze methode zelf.'),
         ('Zonnepanelen', 'btw-vrij (grond en aanneemsom zijn excl. btw, zonnepanelen tellen zoals gefactureerd). Per bouwnummer '
                          'in de gele kolom T op Bouwnummers; per woningtype in kolom AA op Aansluiting opbrengsten. Ze lopen mee '
                          'met de bouwtermijnen (gebruikt: aanneemsom + KAO + zonnepanelen). In de aansluiting per woningtype een '

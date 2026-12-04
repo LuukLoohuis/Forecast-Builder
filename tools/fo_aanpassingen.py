@@ -237,7 +237,19 @@ def kosten(sh: Sheet, oz: dict, st: dict, sjabloon: list, styles, log):
     assert pct_k != toel and not sh.get('%s%d' % (pct_k, p1)), (pct_k, toel)
     z('%s%d' % (pct_k, k['onderdelen']), '% (bij % van kosten)', st['kop'])
     for p in posten:
-        z('%s%d' % (pct_k, p), sh.get('%s%d' % (pct_k, p)), st['pct_invoer'])
+        w_ = sh.get('%s%d' % (pct_k, p))
+        if p == pn and w_ in (None, ''):
+            # standaard zichtbaar: PEW van deze post / PEW van de andere posten (loopt mee met de PEW; overschrijven mag)
+            w_ = '=IFERROR(D%d/(SUM(D%d:D%d)-D%d),0)' % (pn, p1, pn, pn)
+        z('%s%d' % (pct_k, p), w_, st['pct_invoer'])
+    # hulprij (rij s0+1, de kwartaalkolommen): de definitieve kosten van de andere posten per kwartaal (Handmatig: de post;
+    # Voorstel en Transport: hun voorstelregel), voor de laatste post bij '% van kosten'
+    ha = s0 + 1
+    for c in cols:
+        z('%s%d' % (c, ha), ('=SUM({c}{a}:{c}{b})-SUMIFS({c}{a}:{c}{b},$C${a}:$C${b},"Voorstel")-SUMIFS({c}{a}:{c}{b},$C${a}:$C${b},"Transport")'
+                             '+SUMIFS({c}{va}:{c}{vb},$C${a}:$C${b},"Voorstel")+SUMIFS({c}{va}:{c}{vb},$C${a}:$C${b},"Transport")'
+                             ).format(c=c, a=p1, b=pn - 1, va=v1, vb=vn - 1), st['hulp'])
+    rh = '$%s$%d:$%s$%d' % (cols[0], ha, cols[-1], ha)
     for p in posten:
         r = p + off
         z('B%d' % r, '=IF(B%d="","",B%d)' % (p, p), st['tekst'])
@@ -245,28 +257,35 @@ def kosten(sh: Sheet, oz: dict, st: dict, sjabloon: list, styles, log):
         z('E%d' % r, '=SUMIFS($%s%d:$%s%d,%s,"<"&%s)' % (cols[0], p, cols[-1], p, rk, P_H), st['getal'])
         rt = '$%s$%d:$%s$%d' % (cols[0], ht, cols[-1], ht)
         rp = '$%s$%d:$%s$%d' % (cols[0], p, cols[-1], p)
-        # restant na de zelf ingevulde (overschreven) prognosekwartalen
-        z('F%d' % r, '=MAX(0,D%d-E%d-SUMIFS(%s,%s,">="&%s))' % (r, r, rp, rk, P_H), st['getal'])
+        # % van kosten (bv. ABK): het % (kolom pct_k; standaard PEW van deze post / PEW van de andere posten)
+        pct = 'IF(N($%s%d)<>0,$%s%d,IFERROR($D%d/(SUM($D$%d:$D$%d)-$D%d),0))' % (pct_k, p, pct_k, p, p, p1, pn, p)
+        # restant na de zelf ingevulde (overschreven) prognosekwartalen; bij '% van kosten' is het totaal % x alle andere
+        # kosten (incl. actuals) in plaats van de PEW
+        if p == pn:
+            z('F%d' % r, '=MAX(0,IF($C%d="%s",%s*SUM(%s),D%d)-E%d-SUMIFS(%s,%s,">="&%s))' % (p, PCT, pct, rh, r, r, rp, rk, P_H),
+              st['getal'])
+            # verborgen hulp: factor voor de prognosekwartalen = restant / de andere kosten in de prognosekwartalen zonder
+            # eigen bedrag ("" = geen andere kosten meer: het restant in het huidige kwartaal)
+            assert not sh.get('%s%d' % (pct_k, r)), (pct_k, r)
+            vrij = '((%s&"")="")+((%s&"")="0")' % (rp, rp)
+            noemer = 'SUMPRODUCT(%s*(%s>=%s)*(%s))' % (rh, rk, P_H, vrij)
+            z('%s%d' % (pct_k, r), '=IF($C%d<>"%s",0,IF(%s=0,IF(N(F%d)=0,0,""),F%d/%s))' % (p, PCT, noemer, r, r, noemer), st['hulp'])
+        else:
+            z('F%d' % r, '=MAX(0,D%d-E%d-SUMIFS(%s,%s,">="&%s))' % (r, r, rp, rk, P_H), st['getal'])
         # een kwartaal telt als leeg (wordt verdeeld) als er niets of 0 staat
         z('%s%d' % (N_, r), '=IF($C%d="Transport",SUMPRODUCT(%s*(%s>=%s)*(((%s&"")="")+((%s&"")="0"))),'
                             'COUNTIFS(%s,">="&%s,%s,"<="&%s,%s,"")+COUNTIFS(%s,">="&%s,%s,"<="&%s,%s,0))'
           % (p, rt, rk, P_H, rp, rp, rk, P_H, rk, eind, rp, rk, P_H, rk, eind, rp), st['aantal'])
-        # % van kosten (bv. ABK): het % (kolom pct_k, leeg = PEW van deze post / PEW van de andere posten, zoals in het
-        # oude FO) x de definitieve kosten van de andere posten in dat kwartaal (Handmatig: de post zelf, Voorstel en
-        # Transport: hun voorstelregel; andere %-posten tellen niet mee)
-        pct = 'IF(N($%s%d)<>0,$%s%d,IFERROR($D%d/(SUM($D$%d:$D$%d)-$D%d),0))' % (pct_k, p, pct_k, p, p, p1, pn, p)
         for c in cols:
             basis = ('=IF(%s$%d<%s,N(%s%d),IF(N(%s%d)<>0,%s%d,IF($C%d="Transport",IF($%s%d=0,0,$F%d*%s$%d/$%s%d),'
                      'IF(%s$%d<=%s,IF($%s%d=0,0,$F%d/$%s%d),0))))'
                      % (c, hk, P_H, c, p, c, p, c, p, p, N_, r, r, c, ht, N_, r, c, hk, eind, N_, r, r, N_, r))
             if p == pn:
-                # de andere posten, definitief (Handmatig: de post; Voorstel en Transport: hun voorstelregel)
-                a, b, va, vb = p1, pn - 1, v1, vn - 1
-                ander = ('(SUM({c}{a}:{c}{b})-SUMIFS({c}{a}:{c}{b},$C${a}:$C${b},"Voorstel")-SUMIFS({c}{a}:{c}{b},$C${a}:$C${b},"Transport")'
-                         '+SUMIFS({c}{va}:{c}{vb},$C${a}:$C${b},"Voorstel")+SUMIFS({c}{va}:{c}{vb},$C${a}:$C${b},"Transport"))'
-                         ).format(c=c, a=a, b=b, va=va, vb=vb)
-                # een zelf ingevuld bedrag in een prognosekwartaal gaat voor (zoals de sluitpost in het oude FO)
-                basis = '=IF(AND($C%d="%s",%s$%d>=%s),IF(N(%s%d)<>0,%s%d,%s*%s),%s)' % (p, PCT, c, hk, P_H, c, p, c, p, pct, ander, basis[1:])
+                # prognosekwartaal: een zelf ingevuld bedrag gaat voor (zoals de sluitpost in het oude FO), anders de factor
+                # x de andere kosten van dat kwartaal (hulprij); de afgesloten kwartalen en de actuals: de eigen bedragen
+                f_ = '$%s$%d' % (pct_k, r)
+                basis = ('=IF(AND($C%d="%s",%s$%d>=%s),IF(N(%s%d)<>0,%s%d,IF(%s="",IF(%s$%d=%s,$F$%d,0),N(%s)*%s$%d)),%s)'
+                         % (p, PCT, c, hk, P_H, c, p, c, p, f_, c, hk, P_H, r, f_, c, ha, basis[1:]))
             z('%s%d' % (c, r), basis, st['getal'])
         z('%s%d' % (tk, r), '=SUM(%s%d:%s%d)' % (cols[0], r, cols[-1], r), st['getal_tot'])
         z('%s%d' % (st_k, r), '=IF(B%d="","",IF(D%d-E%d<-1,"OVERSCHRIJDING",IF(ABS(%s%d-D%d)<10,"OK","FOUT")))'
